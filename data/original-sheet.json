@@ -1,0 +1,72 @@
+{
+  "id": "original-a",
+  "name": "Ganz schön clever — origineel blad",
+  "note": "Handmatig uitgelezen van een foto van het originele blad. Bonus-codes: reroll, plus1, fox, yellowX, blueX, greenX, orange4, orange5, orange6, purple6.",
+
+  "rounds": {
+    "count": 6,
+    "endOfRoundBonus": [
+      "reroll",
+      "plus1",
+      "reroll",
+      ["yellowX", "purple6"],
+      null,
+      null
+    ],
+    "playerCountGate": {
+      "5": "alleen bij minder spelers (icoon: groep)",
+      "6": "alleen bij minder spelers (icoon: 1 | groep)"
+    },
+    "comment": "Ronde 5 en 6 worden alleen gespeeld afhankelijk van het spelersaantal; exacte drempel niet leesbaar op de foto."
+  },
+
+  "trackers": {
+    "reroll": { "slots": 7 },
+    "plus1": { "slots": 7 }
+  },
+
+  "yellow": {
+    "grid": [
+      [3, 6, 5, "X"],
+      [2, 1, "X", 5],
+      [1, "X", 2, 4],
+      ["X", 3, 4, 6]
+    ],
+    "preCrossed": "anti-diagonaal",
+    "rowBonus": ["blueX", "orange4", "greenX", "fox"],
+    "colScore": [10, 14, 16, 20],
+    "diagonal": { "cells": [[0,0],[1,1],[2,2],[3,3]], "bonus": "plus1" }
+  },
+
+  "blue": {
+    "grid": [
+      [null, 2, 3, 4],
+      [5, 6, 7, 8],
+      [9, 10, 11, 12]
+    ],
+    "rowBonus": ["orange5", "yellowX", "fox"],
+    "colBonus": ["reroll", "greenX", "purple6", "plus1"],
+    "scoreByCount": [0, 1, 2, 4, 7, 11, 16, 22, 29, 37, 46, 56]
+  },
+
+  "green": {
+    "threshold": [1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 6],
+    "score":     [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66],
+    "bonus":     [null, null, null, "plus1", null, "blueX", "fox", null, "purple6", "reroll", null]
+  },
+
+  "orange": {
+    "multiplier": [1, 1, 1, 2, 1, 1, 2, 1, 2, 1, 3],
+    "bonus":      [null, null, "reroll", null, "yellowX", "plus1", null, "fox", null, "purple6", null]
+  },
+
+  "purple": {
+    "rule": "strikt hoger dan vorige; een 6 mag altijd en reset de reeks",
+    "bonus": [null, null, "reroll", "blueX", "plus1", "yellowX", "fox", "reroll", "greenX", "orange6", "plus1"]
+  },
+
+  "foxes": {
+    "count": 5,
+    "scoring": "elke vos is zoveel waard als je laagst scorende kleurveld"
+  }
+}
