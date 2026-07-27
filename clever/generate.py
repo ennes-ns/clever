@@ -23,14 +23,22 @@ result is valid at every setting. The Monte Carlo check on top is what turns
 from __future__ import annotations
 
 import copy
+import itertools
 import random
 from dataclasses import dataclass
 
 from .model import (
+    BLUE_X,
     BONUS_TARGET,
     COLOURS,
     FOX,
     GRANT_POOL,
+    GREEN_X,
+    ORANGE_5,
+    PLUS1,
+    PURPLE_6,
+    REROLL,
+    YELLOW_X,
     BlueField,
     GreenField,
     OrangeField,
@@ -58,16 +66,23 @@ MAX_MUTATIONS = 80
 SCREEN_SEED = 12345
 FINAL_SEED = 7
 
-# Green threshold ramps: ascending runs that reset. Same length and same
-# rough difficulty as the original, which is the first entry.
-GREEN_RAMPS = [
-    [1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 6],
-    [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5],
-    [1, 2, 3, 4, 1, 2, 3, 4, 5, 1, 2],
-    [1, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5],
-]
+# Green is two strictly ascending runs of thresholds that reset in the
+# middle — on the original, 1-5 then 1-6. Rather than pick from a hand-made
+# list, derive every ramp that keeps the original's shape and difficulty:
+# the same eleven boxes split the same way, an easy first box, a hardest
+# last box, and a total threshold weight close to the original's 36. Higher
+# total means a stingier field, so this band is what keeps green from
+# quietly becoming the best or worst row on the sheet.
+GREEN_RUN_SPLITS = ((5, 6), (6, 5))
+GREEN_SUM_MIN, GREEN_SUM_MAX = 34, 38
 
 GREEN_SCORES = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66]
+
+# Round-track bonuses: two re-rolls and a +1 over the first three rounds,
+# then a choice between two free entries. The choice pool holds one grant
+# per colour so the two options always target different fields.
+ROUND_TOKENS = (REROLL, REROLL, PLUS1)
+ROUND_CHOICE_POOL = (YELLOW_X, BLUE_X, GREEN_X, ORANGE_5, PURPLE_6)
 BLUE_LADDER = [0, 1, 2, 4, 7, 11, 16, 22, 29, 37, 46, 56]
 YELLOW_COL_SCORES = [10, 14, 16, 20]
 
@@ -194,6 +209,46 @@ def mutate_layout(
 # --------------------------------------------------------------------------
 
 
+def green_ramps() -> list[list[int]]:
+    """Every threshold ramp allowed by the rules above."""
+    ramps: list[list[int]] = []
+    full = list(range(1, 7))
+    for first_len, second_len in GREEN_RUN_SPLITS:
+        short_len = min(first_len, second_len)
+        for combo in itertools.combinations(full, short_len):
+            short = list(combo)
+            sequence = short + full if first_len == short_len else full + short
+            if sequence[0] != 1 or sequence[-1] != 6:
+                continue
+            if not GREEN_SUM_MIN <= sum(sequence) <= GREEN_SUM_MAX:
+                continue
+            ramps.append(sequence)
+    return ramps
+
+
+def valid_green_thresholds(thresholds: list[int]) -> bool:
+    return thresholds in green_ramps()
+
+
+def generate_round_bonus(rounds: int, rng: random.Random) -> list[object]:
+    tokens = list(ROUND_TOKENS)
+    rng.shuffle(tokens)
+    choice = list(rng.sample(ROUND_CHOICE_POOL, 2))
+    track: list[object] = tokens + [choice]
+    return track + [None] * max(0, rounds - len(track))
+
+
+def valid_round_bonus(track: list[object]) -> bool:
+    tokens = [b for b in track[:3] if isinstance(b, str)]
+    if sorted(tokens) != sorted(ROUND_TOKENS):
+        return False
+    choice = track[3] if len(track) > 3 else None
+    if not isinstance(choice, list) or len(choice) != 2:
+        return False
+    targets = {BONUS_TARGET.get(b) for b in choice}
+    return len(targets) == 2 and None not in targets
+
+
 def generate_yellow_grid(rng: random.Random, anti: bool = True) -> list[list[int | None]]:
     """4x4 grid: each value 1-6 twice, no repeat per row or column.
 
@@ -272,6 +327,7 @@ def sheet_from_layout(
     green_thresholds: list[int],
     orange_multipliers: list[int],
     sheet_id: str,
+    round_bonus: list[object] | None = None,
 ) -> Sheet:
     diag_cells = (
         [(i, i) for i in range(4)] if anti_diagonal else [(i, 3 - i) for i in range(4)]
@@ -310,7 +366,9 @@ def sheet_from_layout(
         green=green,
         orange=orange,
         purple=purple,
-        round_bonus=copy.deepcopy(base.round_bonus),
+        round_bonus=copy.deepcopy(
+            base.round_bonus if round_bonus is None else round_bonus
+        ),
         rounds=base.rounds,
         note="Gegenereerd blad.",
     )
@@ -337,9 +395,14 @@ def generate_sheet(
         yellow_grid = copy.deepcopy(base.yellow.grid)
 
     if rng.random() < v * 0.8:
-        green_thresholds = rng.choice(GREEN_RAMPS)
+        green_thresholds = rng.choice(green_ramps())
     else:
         green_thresholds = list(base.green.threshold)
+
+    if rng.random() < v * 0.8:
+        round_bonus = generate_round_bonus(base.rounds, rng)
+    else:
+        round_bonus = copy.deepcopy(base.round_bonus)
 
     if rng.random() < v * 0.8:
         orange_multipliers = generate_orange_multipliers(rng)
@@ -354,6 +417,7 @@ def generate_sheet(
         green_thresholds,
         orange_multipliers,
         sheet_id,
+        round_bonus,
     )
 
 
@@ -380,8 +444,10 @@ def generate_balanced(
     rng: random.Random | None = None,
     base: Sheet | None = None,
     baseline: "object" = None,
+    final_baseline: "object" = None,
     sheet_id: str = "gen",
     final_games: int = 2500,
+    exclude: list[dict] | None = None,
 ) -> BalancedResult:
     """Generate candidates until one plays like the original.
 
@@ -392,7 +458,8 @@ def generate_balanced(
     game even though the number matches.
 
     Candidates get a cheap screen first; the winner is re-measured with a
-    larger sample so the reported figures are tight.
+    larger sample so the reported figures are tight. Pass `exclude` with the
+    layouts of sheets already produced to keep a batch from repeating itself.
     """
     from .simulate import Comparison, evaluate_sheet
 
@@ -401,13 +468,16 @@ def generate_balanced(
     if baseline is None:
         baseline = evaluate_sheet(base, games=games, seed=SCREEN_SEED)
 
+    reference = final_baseline
+    if reference is None:
+        reference = evaluate_sheet(base, games=final_games, seed=FINAL_SEED)
+
     def finalise(sheet: Sheet, attempt: int, accepted: bool) -> BalancedResult:
         final = evaluate_sheet(sheet, games=final_games, seed=FINAL_SEED)
-        final_baseline = evaluate_sheet(base, games=final_games, seed=FINAL_SEED)
         return BalancedResult(
             sheet=sheet,
             report=final,
-            comparison=Comparison(candidate=final, baseline=final_baseline),
+            comparison=Comparison(candidate=final, baseline=reference),
             attempts=attempt,
             accepted=accepted,
         )
@@ -418,6 +488,8 @@ def generate_balanced(
         candidate = generate_sheet(
             variation=variation, rng=rng, base=base, sheet_id=sheet_id
         )
+        if exclude and layout_of(candidate) in exclude:
+            continue
         report = evaluate_sheet(candidate, games=games, seed=SCREEN_SEED)
         comparison = Comparison(candidate=report, baseline=baseline)
 
@@ -434,3 +506,44 @@ def generate_balanced(
 
     assert best is not None
     return finalise(best[1], attempts, False)
+
+
+def generate_batch(
+    count: int,
+    variation: float = 0.5,
+    rng: random.Random | None = None,
+    base: Sheet | None = None,
+    prefix: str = "blad",
+    **kwargs,
+) -> list[BalancedResult]:
+    """Several distinct sheets, measured against one shared baseline.
+
+    Computing the reference sheet's distribution once instead of once per
+    sheet is most of the cost of a batch.
+    """
+    from .simulate import evaluate_sheet
+
+    rng = rng or random.Random()
+    base = base or original_sheet()
+    screen_games = kwargs.get("games", 600)
+    final_games = kwargs.get("final_games", 2500)
+
+    baseline = evaluate_sheet(base, games=screen_games, seed=SCREEN_SEED)
+    final_baseline = evaluate_sheet(base, games=final_games, seed=FINAL_SEED)
+
+    results: list[BalancedResult] = []
+    seen: list[dict] = []
+    for index in range(1, count + 1):
+        result = generate_balanced(
+            variation=variation,
+            rng=rng,
+            base=base,
+            baseline=baseline,
+            final_baseline=final_baseline,
+            sheet_id=f"{prefix}-{index}",
+            exclude=seen,
+            **kwargs,
+        )
+        seen.append(layout_of(result.sheet))
+        results.append(result)
+    return results

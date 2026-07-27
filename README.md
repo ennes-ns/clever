@@ -6,9 +6,10 @@ door een bot een paar duizend potjes gespeeld en pas geaccepteerd als de
 scoreverdeling in de buurt van het originele blad ligt.
 
 ```
-python3 -m clever original                        # meet en teken het origineel
-python3 -m clever generate --variation 0.6        # nieuw blad, matig geschud
-python3 -m clever analyse out/gen.json            # meet een bestaand blad
+python3 -m clever original                          # meet en teken het origineel
+python3 -m clever generate --variation 0.6          # nieuw blad, matig geschud
+python3 -m clever generate --count 4 --variation 1  # vier bladen voor een spelavond
+python3 -m clever analyse out/blad-1.json           # meet een bestaand blad
 ```
 
 Output is een JSON-blad plus een printbare SVG in `out/`.
@@ -22,7 +23,7 @@ Output is een JSON-blad plus een printbare SVG in `out/`.
 | `0.0` | exact het originele blad |
 | `0.2` | een handvol bonusiconen verschoven |
 | `0.5` | bonussen flink geschud, rasters meestal intact |
-| `1.0` | bonussen volledig herverdeeld, nieuw geel raster, andere groene drempels en oranje multipliers |
+| `1.0` | bonussen volledig herverdeeld, nieuw geel raster, andere groene drempels, oranje multipliers en rondetrack |
 
 De schuif *muteert* een geldige indeling — twee bonussen wisselen, of één
 schuift naar een leeg vakje — en verwerpt elke mutatie die een ontwerpregel
@@ -54,12 +55,33 @@ komen zeven regels die de generator afdwingt:
 Regels 1 t/m 3 zijn hard. 6 en 7 zijn patronen die het origineel consequent
 volgt; de generator houdt ze aan omdat afwijken geen zichtbare winst gaf.
 
+## Groene drempels en rondetrack
+
+Deze twee worden niet uit een handgemaakt lijstje gekozen maar afgeleid uit
+regels, zodat de generator niet stiekem de moeilijkheid verschuift.
+
+**Groen** is twee strikt oplopende reeksen drempels met één reset in het
+midden — op het origineel 1-5 en dan 1-6. Geldig is elke ramp met dezelfde
+elf vakjes, dezelfde tweedeling, een makkelijk eerste vakje, een zwaarst
+laatste vakje, en een totale drempelsom tussen 34 en 38 (origineel: 36).
+Dat levert vijf ramps op. Een hogere som betekent een krenteriger veld, dus
+die band is precies wat groen ervan weerhoudt de beste of slechtste rij van
+het blad te worden.
+
+**De rondetrack** houdt twee herworpen en één +1 over de eerste drie rondes,
+in willekeurige volgorde, en biedt in ronde 4 een keuze tussen twee gratis
+invoeren in verschillende kleuren. Die keuze staat los van de
+drie-per-kleur-telling op het blad: er wordt er maar één van opgehaald.
+
 ## Monte Carlo
 
 Er zijn te veel mogelijke dobbelreeksen om exact door te rekenen, dus wordt
 het benaderd: de bot speelt hetzelfde blad een paar duizend keer en we lezen
 de verdeling af. Bij N potjes is de standaardfout op het gemiddelde
-sd/√N — rond de 0,3 punt bij N=2500, ruim genoeg om twee bladen te scheiden.
+sd/√N — rond een halve punt bij N=2500, ruim genoeg om twee bladen te
+scheiden. Potjes draaien parallel over alle cores in blokken van vaste
+grootte, dus een uitkomst hangt alleen af van (blad, aantal potjes, seed) en
+nooit van hoeveel cores er toevallig beschikbaar waren.
 
 Kandidaat en origineel krijgen **dezelfde dobbelreeks** (zelfde seed). Beide
 bladen ontmoeten identieke pech, dus het verschil tussen de twee is signaal
@@ -117,12 +139,10 @@ dienblad.
 
 ## Wat niet gevarieerd wordt
 
-- **De rondetrack** staat vast op het origineel (herworp, +1, herworp,
-  geel-X òf paars-6). Die bonussen staan buiten de drie-per-kleur-telling en
-  variëren zou die balans verschuiven.
 - **Het blauwe raster** ligt vast: de trap 2-12 volgt uit de scoreladder.
-- **De groene drempels** komen uit een korte handgemaakte lijst geldige
-  ramps in plaats van vrij gegenereerd te worden.
+- **De scoreladders zelf** (blauw 1..56, groen 1..66, gele kolompunten
+  10/14/16/20) blijven zoals het origineel. Die aanpassen verschuift de
+  balans veel directer dan alle andere knoppen samen.
 
 ## Bekende onzekerheden
 

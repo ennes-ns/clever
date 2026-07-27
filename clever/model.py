@@ -147,10 +147,18 @@ class Sheet:
         out["rounds"] = rounds
         return out
 
-    def grant_counts(self) -> dict[str, int]:
-        """How many free entries each colour receives from the whole sheet."""
+    def grant_counts(self, include_rounds: bool = True) -> dict[str, int]:
+        """How many free entries each colour is granted.
+
+        The round track is a different kind of grant: round four offers a
+        *choice* between two colours, so only one of them is ever collected.
+        The invariant the generator enforces — three per colour — is about
+        the colour fields only, so pass include_rounds=False to check it.
+        """
         counts = {c: 0 for c in COLOURS}
-        for bonuses in self.bonuses_by_field().values():
+        for source, bonuses in self.bonuses_by_field().items():
+            if source == "rounds" and not include_rounds:
+                continue
             for b in bonuses:
                 target = BONUS_TARGET.get(b)
                 if target:

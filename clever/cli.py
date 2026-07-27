@@ -11,7 +11,7 @@ import argparse
 import random
 from pathlib import Path
 
-from .generate import generate_balanced
+from .generate import generate_batch
 from .model import COLOURS, load_sheet, original_sheet
 from .render import write_svg
 from .simulate import Comparison, evaluate_sheet
@@ -30,36 +30,38 @@ def cmd_generate(args: argparse.Namespace) -> None:
     rng = random.Random(args.seed)
     base = original_sheet()
 
-    print(f"Variatie {args.variation:.2f} — kandidaten doorrekenen...")
-    result = generate_balanced(
+    plural = "bladen" if args.count > 1 else "blad"
+    print(f"Variatie {args.variation:.2f} — {args.count} {plural} doorrekenen...")
+    results = generate_batch(
+        count=args.count,
         variation=args.variation,
+        rng=rng,
+        base=base,
+        prefix=args.id,
         tolerance=args.tolerance,
         field_tolerance=args.field_tolerance,
         games=args.screen_games,
         attempts=args.attempts,
-        rng=rng,
-        base=base,
-        sheet_id=args.id,
         final_games=args.games,
     )
 
-    print()
-    print(result.comparison.summary())
-    print()
-    if result.accepted:
-        print(
-            f"Geaccepteerd na {result.attempts} "
-            f"{'kandidaten' if result.attempts > 1 else 'kandidaat'} "
-            f"(binnen {args.tolerance:.0%} van het origineel)."
-        )
-    else:
-        print(
-            f"Geen kandidaat binnen {args.tolerance:.0%} na {result.attempts} "
-            "pogingen; het dichtstbijzijnde blad is gebruikt."
-        )
-
-    json_path, svg_path = _write_outputs(result.sheet, Path(args.out))
-    print(f"\nGeschreven: {json_path}\n           {svg_path}")
+    out_dir = Path(args.out)
+    for result in results:
+        print(f"\n--- {result.sheet.id} ---")
+        print(result.comparison.summary())
+        if result.accepted:
+            print(
+                f"Geaccepteerd na {result.attempts} "
+                f"{'kandidaten' if result.attempts > 1 else 'kandidaat'}."
+            )
+        else:
+            print(
+                f"Geen kandidaat binnen {args.tolerance:.0%} na "
+                f"{result.attempts} pogingen; het dichtstbijzijnde blad is "
+                "gebruikt."
+            )
+        json_path, svg_path = _write_outputs(result.sheet, out_dir)
+        print(f"Geschreven: {json_path}  {svg_path}")
 
 
 def _report(sheet, games: int, seed: int, compare_to_original: bool) -> None:
@@ -105,13 +107,15 @@ def build_parser() -> argparse.ArgumentParser:
                      help="toegestane afwijking van de gemiddelde score (default 4%%)")
     gen.add_argument("--field-tolerance", type=float, default=12.0,
                      help="max verschuiving per kleurveld in punten (default 12)")
+    gen.add_argument("--count", type=int, default=1,
+                     help="aantal verschillende bladen (default 1)")
     gen.add_argument("--attempts", type=int, default=12)
     gen.add_argument("--screen-games", type=int, default=600,
                      help="potjes per kandidaat tijdens het zoeken")
     gen.add_argument("--games", type=int, default=2500,
                      help="potjes voor de eindmeting")
     gen.add_argument("--seed", type=int, default=None)
-    gen.add_argument("--id", default="gen")
+    gen.add_argument("--id", default="blad")
     gen.add_argument("--out", default="out")
     gen.set_defaults(func=cmd_generate)
 

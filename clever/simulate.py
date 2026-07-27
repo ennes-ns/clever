@@ -2,19 +2,27 @@
 
 There are far too many dice sequences to enumerate, so instead the bot plays
 the sheet a few thousand times and we read the distribution of the results.
-With N games the standard error on the mean is sd/sqrt(N) — around 1 point
-at N=2000 — which is tight enough to tell two sheets apart.
+With N games the standard error on the mean is sd/sqrt(N) — around half a
+point at N=2000 — which is tight enough to tell two sheets apart.
+
+Games are run in fixed-size chunks with seeds derived from the run's seed,
+so a result depends only on (sheet, games, seed) and never on how many
+cores happened to be available.
 """
 
 from __future__ import annotations
 
 import math
+import os
 import random
 import statistics
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 
 from .bot import play_game
 from .model import COLOURS, Sheet
+
+CHUNK = 200  # games per work unit; fixed so results stay reproducible
 
 
 @dataclass
@@ -52,7 +60,18 @@ class Report:
         return "\n".join(lines)
 
 
-def evaluate_sheet(sheet: Sheet, games: int = 2000, seed: int = 0) -> Report:
+@dataclass
+class _Chunk:
+    """One batch of games: totals, per-field scores and fox payouts."""
+
+    totals: list[int]
+    per_field: dict[str, list[int]]
+    fox_points: list[int]
+    fox_counts: list[int]
+
+
+def _play_chunk(args: tuple[Sheet, int, int]) -> _Chunk:
+    sheet, games, seed = args
     rng = random.Random(seed)
     totals: list[int] = []
     per_field: dict[str, list[int]] = {c: [] for c in COLOURS}
@@ -68,6 +87,42 @@ def evaluate_sheet(sheet: Sheet, games: int = 2000, seed: int = 0) -> Report:
         fox_points.append(state.fox_score())
         fox_counts.append(state.foxes)
 
+    return _Chunk(totals, per_field, fox_points, fox_counts)
+
+
+def _chunk_plan(games: int, seed: int) -> list[tuple[int, int]]:
+    plan = []
+    remaining, index = games, 0
+    while remaining > 0:
+        size = min(CHUNK, remaining)
+        plan.append((size, seed * 1_000_003 + index))
+        remaining -= size
+        index += 1
+    return plan
+
+
+def evaluate_sheet(
+    sheet: Sheet, games: int = 2000, seed: int = 0, workers: int | None = None
+) -> Report:
+    plan = _chunk_plan(games, seed)
+    work = [(sheet, size, chunk_seed) for size, chunk_seed in plan]
+
+    if workers is None:
+        workers = min(os.cpu_count() or 1, len(work))
+    if workers > 1 and len(work) > 1:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            chunks = list(pool.map(_play_chunk, work))
+    else:
+        chunks = [_play_chunk(item) for item in work]
+
+    totals = [t for chunk in chunks for t in chunk.totals]
+    per_field = {
+        colour: [v for chunk in chunks for v in chunk.per_field[colour]]
+        for colour in COLOURS
+    }
+    fox_points = [v for chunk in chunks for v in chunk.fox_points]
+    fox_counts = [v for chunk in chunks for v in chunk.fox_counts]
+
     totals_sorted = sorted(totals)
 
     def pct(p: float) -> float:
@@ -75,7 +130,7 @@ def evaluate_sheet(sheet: Sheet, games: int = 2000, seed: int = 0) -> Report:
         return float(totals_sorted[idx])
 
     return Report(
-        games=games,
+        games=len(totals),
         mean=statistics.fmean(totals),
         sd=statistics.pstdev(totals),
         p10=pct(0.10),

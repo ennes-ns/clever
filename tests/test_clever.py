@@ -9,11 +9,18 @@ import pytest
 from clever import bot
 from clever.engine import GameState, Placement, resolve_bonuses
 from clever.generate import (
+    GREEN_SUM_MAX,
+    GREEN_SUM_MIN,
     generate_balanced,
+    generate_batch,
+    generate_round_bonus,
     generate_sheet,
     generate_yellow_grid,
+    green_ramps,
     layout_of,
+    valid_green_thresholds,
     valid_layout,
+    valid_round_bonus,
     yellow_column_scores,
 )
 from clever.model import BONUS_TARGET, COLOURS, FOX, original_sheet
@@ -30,16 +37,7 @@ def sheet():
 
 
 def test_original_grants_three_free_entries_per_colour(sheet):
-    on_sheet = {c: 0 for c in COLOURS}
-    by_field = sheet.bonuses_by_field()
-    for field, bonuses in by_field.items():
-        if field == "rounds":
-            continue
-        for b in bonuses:
-            target = BONUS_TARGET.get(b)
-            if target:
-                on_sheet[target] += 1
-    assert on_sheet == {c: 3 for c in COLOURS}
+    assert sheet.grant_counts(include_rounds=False) == {c: 3 for c in COLOURS}
 
 
 def test_original_never_grants_its_own_colour(sheet):
@@ -74,6 +72,8 @@ def test_original_yellow_column_points_follow_the_column_sums(sheet):
 
 def test_original_layout_passes_the_generator_constraints(sheet):
     assert valid_layout(layout_of(sheet))
+    assert valid_green_thresholds(sheet.green.threshold)
+    assert valid_round_bonus(sheet.round_bonus)
 
 
 # -- rules engine ----------------------------------------------------------
@@ -218,7 +218,11 @@ def test_generated_sheets_always_satisfy_the_constraints(variation, sheet):
             variation=variation, rng=random.Random(seed), base=sheet
         )
         assert valid_layout(layout_of(generated))
-        assert generated.grant_counts() == sheet.grant_counts()
+        assert valid_green_thresholds(generated.green.threshold)
+        assert valid_round_bonus(generated.round_bonus)
+        assert generated.grant_counts(include_rounds=False) == {
+            c: 3 for c in COLOURS
+        }
         assert generated.fox_count() == 5
         assert yellow_column_scores(generated.yellow.grid) == generated.yellow.col_score
 
@@ -279,3 +283,57 @@ def test_svg_survives_a_generated_sheet():
     generated = generate_sheet(variation=1.0, rng=random.Random(9))
     svg = render_svg(generated)
     assert svg.startswith("<svg") and svg.endswith("</svg>")
+
+
+def test_green_ramps_keep_the_original_shape_and_weight(sheet):
+    ramps = green_ramps()
+    assert sheet.green.threshold in ramps
+    for ramp in ramps:
+        assert len(ramp) == len(sheet.green.threshold)
+        assert ramp[0] == 1, "the opening box stays easy"
+        assert ramp[-1] == 6, "the last box stays the hardest"
+        assert GREEN_SUM_MIN <= sum(ramp) <= GREEN_SUM_MAX
+        # two strictly ascending runs, one reset in the middle
+        resets = sum(1 for a, b in zip(ramp, ramp[1:]) if b <= a)
+        assert resets == 1
+
+
+def test_generated_round_tracks_are_valid(sheet):
+    rng = random.Random(6)
+    for _ in range(30):
+        track = generate_round_bonus(sheet.rounds, rng)
+        assert valid_round_bonus(track)
+        assert len(track) == sheet.rounds
+
+
+def test_round_choice_always_offers_two_different_colours(sheet):
+    rng = random.Random(15)
+    for _ in range(30):
+        choice = generate_round_bonus(sheet.rounds, rng)[3]
+        assert BONUS_TARGET[choice[0]] != BONUS_TARGET[choice[1]]
+
+
+def test_parallel_and_serial_simulation_agree(sheet):
+    serial = evaluate_sheet(sheet, games=400, seed=21, workers=1)
+    parallel = evaluate_sheet(sheet, games=400, seed=21, workers=4)
+    assert serial.mean == parallel.mean
+    assert serial.field_means == parallel.field_means
+
+
+def test_a_batch_produces_distinct_sheets(sheet):
+    results = generate_batch(
+        count=3,
+        variation=0.8,
+        rng=random.Random(2),
+        base=sheet,
+        tolerance=0.06,
+        games=180,
+        attempts=5,
+        final_games=200,
+    )
+    assert len(results) == 3
+    layouts = [layout_of(r.sheet) for r in results]
+    assert all(layouts.count(layout) == 1 for layout in layouts)
+    assert len({r.sheet.id for r in results}) == 3
+    for result in results:
+        assert valid_layout(layout_of(result.sheet))
