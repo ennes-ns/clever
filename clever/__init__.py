@@ -1,0 +1,1 @@
+"""Clever score sheet generator."""

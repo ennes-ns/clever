@@ -1,0 +1,143 @@
+# Clever — scorebladgenerator
+
+Genereert nieuwe scorebladen voor *Ganz schön clever* (Wolfgang Warsch) die
+spelen als het origineel. Niet "ziet er ongeveer goed uit": elk blad wordt
+door een bot een paar duizend potjes gespeeld en pas geaccepteerd als de
+scoreverdeling in de buurt van het originele blad ligt.
+
+```
+python3 -m clever original                        # meet en teken het origineel
+python3 -m clever generate --variation 0.6        # nieuw blad, matig geschud
+python3 -m clever analyse out/gen.json            # meet een bestaand blad
+```
+
+Output is een JSON-blad plus een printbare SVG in `out/`.
+
+## De variatieschuif
+
+`--variation` loopt van 0 tot 1.
+
+| waarde | wat er verandert |
+|---|---|
+| `0.0` | exact het originele blad |
+| `0.2` | een handvol bonusiconen verschoven |
+| `0.5` | bonussen flink geschud, rasters meestal intact |
+| `1.0` | bonussen volledig herverdeeld, nieuw geel raster, andere groene drempels en oranje multipliers |
+
+De schuif *muteert* een geldige indeling — twee bonussen wisselen, of één
+schuift naar een leeg vakje — en verwerpt elke mutatie die een ontwerpregel
+breekt. Daardoor is het resultaat bij elke stand geldig; de schuif bepaalt
+alleen hoe ver je van het origineel af komt.
+
+## De ontwerpregels
+
+Uit het originele blad (`data/original-sheet.json`, overgetypt van een foto)
+komen zeven regels die de generator afdwingt:
+
+1. **Geen veld geeft ooit een bonus in zijn eigen kleur.** Geldt op het
+   origineel voor alle 31 bonussen, zonder uitzondering.
+2. **Elke kleur krijgt precies drie gratis invoeren**, en die drie komen uit
+   drie *verschillende* velden. Oranje krijgt ze als de drie verschillende
+   waarden 4, 5 en 6. Dit is de belangrijkste invariant: als één kleur vier
+   kruisjes cadeau krijgt en een andere twee, kantelt de hele bonusketting.
+3. **Precies één vos per veld**, altijd diep in dat veld (vanaf vakje 7 van
+   11, of de onderste rij). Vossen zijn evenveel waard als je zwakste veld,
+   dus ze mogen nooit goedkoop zijn.
+4. Vast aantal bonusplekken per veld: geel 5, blauw 7, groen 5, oranje 5,
+   paars 9. Vaste voorraad fiches: vijf herworpen en zes +1's.
+5. De eerste twee vakjes van groen, oranje en paars blijven leeg.
+6. Geel bevat elke waarde 1-6 precies tweemaal, zonder herhaling binnen een
+   rij of kolom.
+7. De gele kolompunten 10/14/16/20 volgen de volgorde van de kolomsommen.
+   Op het origineel: sommen 6/10/11/15 → punten 10/14/16/20.
+
+Regels 1 t/m 3 zijn hard. 6 en 7 zijn patronen die het origineel consequent
+volgt; de generator houdt ze aan omdat afwijken geen zichtbare winst gaf.
+
+## Monte Carlo
+
+Er zijn te veel mogelijke dobbelreeksen om exact door te rekenen, dus wordt
+het benaderd: de bot speelt hetzelfde blad een paar duizend keer en we lezen
+de verdeling af. Bij N potjes is de standaardfout op het gemiddelde
+sd/√N — rond de 0,3 punt bij N=2500, ruim genoeg om twee bladen te scheiden.
+
+Kandidaat en origineel krijgen **dezelfde dobbelreeks** (zelfde seed). Beide
+bladen ontmoeten identieke pech, dus het verschil tussen de twee is signaal
+in plaats van ruis.
+
+Een kandidaat moet twee horden nemen:
+
+- gemiddelde score binnen `--tolerance` (default 4%) van het origineel;
+- geen enkel kleurveld dat meer dan `--field-tolerance` punten (default 12)
+  verschuift. Zonder die tweede eis kan een blad het juiste totaal halen en
+  ondertussen stiekem een groen-blad worden — hetzelfde getal, ander spel.
+
+De rapportage geeft gemiddelde, spreiding, percentielen, bijdrage per veld,
+en een moeilijkheidscijfer van 1 tot 10 waarbij 5,5 gelijk staat aan het
+origineel.
+
+## De bot
+
+Een heuristische speler, geen optimale. Dat hoeft ook niet — dezelfde
+speler speelt elk blad, dus een blad dat hoger scoort deelt echt meer uit.
+Wat de bot niet mag hebben is een blinde vlek, en daar zaten er drie in:
+
+- **Convexe ladders.** Het eerste kruisje in blauw is 1 punt waard, het
+  elfde 10. Een bot die alleen naar direct gescoorde punten kijkt begint
+  nooit aan blauw of groen, en dan is elke wijziging in die velden
+  onzichtbaar voor de balanscheck. De evaluatie weegt daarom banksaldo tegen
+  wat de ladder gemiddeld per invoer uitkeert, en is vroeg in het spel
+  optimistischer dan aan het eind.
+- **Je eigen beurt beëindigen.** Een hoge steen kiezen veegt alle lagere
+  stenen van tafel. Puur op directe winst kiezen kostte gemiddeld een derde
+  van de dobbelstenen: 2,15 in plaats van 3 invoeren per beurt. Een zet
+  wordt nu ook beoordeeld op wat hij laat liggen.
+- **De bonusketting.** Gratis kruisjes zijn de motor van het spel, dus ze
+  zijn hoger gewaardeerd dan hun directe puntwaarde.
+
+De gewichten zijn niet gegokt maar gezocht (`tools/tune_bot.py`, random
+search tegen self-play score op het originele blad).
+
+**De absolute score is bot-relatief.** De bot haalt gemiddeld ~89 punten op
+het origineel; een goede menselijke speler haalt aanzienlijk meer, vooral
+doordat die de bonusketting veel verder doorzet en meer vossen ophaalt.
+Gebruik het getal om bladen met elkaar te vergelijken, niet als voorspelling
+van je eigen score.
+
+## Speelmodel
+
+Vier spelers, vier rondes. Per ronde drie eigen picks plus één steen van het
+zilveren dienblad per medespeler — 24 basisinvoeren, plus alles wat de
+bonusketting oplevert. Het spel is zo ontworpen dat elk spelersaantal op
+ongeveer dat aantal uitkomt (2 spelers: 6 rondes × 4 stenen; 4 spelers:
+4 rondes × 6 stenen), dus het model geldt breder dan alleen vier spelers.
+Tegenstanders spelen met een simpele willekeurige policy; het enige wat we
+van ze nodig hebben is een realistische verdeling van restjes op het
+dienblad.
+
+## Wat niet gevarieerd wordt
+
+- **De rondetrack** staat vast op het origineel (herworp, +1, herworp,
+  geel-X òf paars-6). Die bonussen staan buiten de drie-per-kleur-telling en
+  variëren zou die balans verschuiven.
+- **Het blauwe raster** ligt vast: de trap 2-12 volgt uit de scoreladder.
+- **De groene drempels** komen uit een korte handgemaakte lijst geldige
+  ramps in plaats van vrij gegenereerd te worden.
+
+## Bekende onzekerheden
+
+- Op de foto van het originele blad zijn de iconen bij ronde 5 en 6 wel
+  zichtbaar (spelersaantal-gated) maar niet eenduidig te lezen. In het model
+  staan die rondes zonder bonus.
+- De drie lege vakjes linksboven op het originele blad zijn niet gelabeld;
+  ze zijn niet in het model opgenomen omdat ze geen spelinvloed hebben.
+
+## Ontwikkelen
+
+```
+python3 -m pytest tests/ -q
+python3 tools/tune_bot.py --configs 60 --games 200
+```
+
+`clever/model.py` datamodel · `engine.py` regels · `bot.py` speler ·
+`simulate.py` Monte Carlo · `generate.py` generator · `render.py` SVG
