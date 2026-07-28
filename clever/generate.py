@@ -84,14 +84,14 @@ MAX_MUTATIONS = 80
 # judged — the table is a yardstick, not a prediction of how far the bot will
 # actually get on the candidate.
 REACH = {
-    "green": [0.92, 0.77, 0.66, 0.47, 0.29, 0.25, 0.21, 0.14, 0.07, 0.01, 0.00],
-    "orange": [0.99, 0.98, 0.96, 0.94, 0.78, 0.67, 0.60, 0.45, 0.33, 0.21, 0.11],
-    "purple": [1.00, 0.99, 0.93, 0.84, 0.70, 0.57, 0.31, 0.18, 0.08, 0.01, 0.00],
+    "green": [0.99, 0.91, 0.83, 0.62, 0.38, 0.33, 0.29, 0.19, 0.10, 0.03, 0.00],
+    "orange": [0.99, 0.99, 0.98, 0.97, 0.88, 0.79, 0.71, 0.56, 0.43, 0.28, 0.15],
+    "purple": [1.00, 0.99, 0.94, 0.84, 0.70, 0.56, 0.32, 0.16, 0.08, 0.02, 0.00],
 }
-YELLOW_ROW_REACH = [0.02, 0.07, 0.16, 0.02]
-YELLOW_DIAG_REACH = 0.10
-BLUE_ROW_REACH = [0.17, 0.01, 0.00]
-BLUE_COL_REACH = [0.06, 0.05, 0.04, 0.00]
+YELLOW_ROW_REACH = [0.01, 0.07, 0.08, 0.04]
+YELLOW_DIAG_REACH = 0.02
+BLUE_ROW_REACH = [0.23, 0.02, 0.00]
+BLUE_COL_REACH = [0.04, 0.14, 0.14, 0.00]
 
 # What a bonus is worth if you do reach it. A free entry is an extra die out
 # of nowhere and can start a chain; a token is worth far less.

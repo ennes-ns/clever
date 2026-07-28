@@ -19,9 +19,13 @@ from __future__ import annotations
 import argparse
 import collections
 import random
+import sys
+from pathlib import Path
 
-from clever.bot import play_game
-from clever.model import original_sheet
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from clever.bot import play_game  # noqa: E402
+from clever.model import original_sheet  # noqa: E402
 
 
 def measure(games: int, seed: int) -> dict[str, list[float]]:
