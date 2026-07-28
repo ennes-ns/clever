@@ -14,16 +14,36 @@ from pathlib import Path
 from .generate import generate_batch
 from .model import COLOURS, load_sheet, original_sheet
 from .render import write_svg
+from .scorecard import write_score_sheet_svg
 from .simulate import Comparison, evaluate_sheet
 
 
-def _write_outputs(sheet, out_dir: Path) -> tuple[Path, Path]:
+_WRITTEN = "Geschreven:"
+
+
+def _write_outputs(sheet, out_dir: Path, back: bool = True) -> list[Path]:
+    """Write a sheet's files and return every path written."""
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = out_dir / f"{sheet.id}.json"
     svg_path = out_dir / f"{sheet.id}.svg"
     sheet.save(json_path)
     write_svg(sheet, svg_path)
-    return json_path, svg_path
+    written = [json_path, svg_path]
+    if back:
+        back_path = out_dir / f"{sheet.id}-achterzijde.svg"
+        write_score_sheet_svg(sheet, back_path)
+        written.append(back_path)
+    return written
+
+
+def format_written(paths: list[Path]) -> str:
+    """One label, then one path per line, hanging under the label.
+
+    Both subcommands that write files report through here, so the number of
+    files a sheet produces is never spelled out in two places.
+    """
+    indent = "\n" + " " * len(_WRITTEN)
+    return _WRITTEN + indent.join(f" {p}" for p in paths)
 
 
 def cmd_generate(args: argparse.Namespace) -> None:
@@ -60,8 +80,8 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 f"{result.attempts} pogingen; het dichtstbijzijnde blad is "
                 "gebruikt."
             )
-        json_path, svg_path = _write_outputs(result.sheet, out_dir)
-        print(f"Geschreven: {json_path}  {svg_path}")
+        written = _write_outputs(result.sheet, out_dir, back=not args.no_back)
+        print(format_written(written))
 
 
 def _report(sheet, games: int, seed: int, compare_to_original: bool) -> None:
@@ -88,8 +108,8 @@ def cmd_original(args: argparse.Namespace) -> None:
     print(f"{sheet.name}\n")
     _report(sheet, args.games, args.seed, compare_to_original=False)
     if args.out:
-        json_path, svg_path = _write_outputs(sheet, Path(args.out))
-        print(f"\nGeschreven: {svg_path}")
+        written = _write_outputs(sheet, Path(args.out), back=not args.no_back)
+        print("\n" + format_written(written))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -117,6 +137,8 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--seed", type=int, default=None)
     gen.add_argument("--id", default="blad")
     gen.add_argument("--out", default="out")
+    gen.add_argument("--no-back", action="store_true",
+                     help="sla de scoreblad-achterzijde over")
     gen.set_defaults(func=cmd_generate)
 
     ana = sub.add_parser("analyse", help="meet een bestaand blad")
@@ -129,6 +151,8 @@ def build_parser() -> argparse.ArgumentParser:
     org.add_argument("--games", type=int, default=2000)
     org.add_argument("--seed", type=int, default=7)
     org.add_argument("--out", default=None)
+    org.add_argument("--no-back", action="store_true",
+                     help="sla de scoreblad-achterzijde over")
     org.set_defaults(func=cmd_original)
 
     return parser

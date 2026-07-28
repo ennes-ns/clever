@@ -30,23 +30,26 @@ INK = "#2B2B2B"
 BOX_FILL = "#FFFFFF"
 BOX_EDGE = "#B4B4B4"
 TOKEN_BG = "#2B2B2B"
+FOX_RED = "#D9453F"
+PAPER = "#FFFFFF"
 
 BOX = 46  # standard entry box
 GAP = 8
 
 
-def _esc(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+def _esc(s: str) -> str:
+    # Not named `text` any more: that is a function in this module now.
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _rect(x, y, w, h, r=6, fill=BOX_FILL, stroke=BOX_EDGE, sw=1.6) -> str:
+def rect(x, y, w, h, r=6, fill=BOX_FILL, stroke=BOX_EDGE, sw=1.6) -> str:
     return (
         f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
         f'rx="{r}" ry="{r}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>'
     )
 
 
-def _text(x, y, s, size=22, fill=INK, anchor="middle", weight="600") -> str:
+def text(x, y, s, size=22, fill=INK, anchor="middle", weight="600") -> str:
     return (
         f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" '
         f'text-anchor="{anchor}" font-weight="{weight}" '
@@ -55,7 +58,7 @@ def _text(x, y, s, size=22, fill=INK, anchor="middle", weight="600") -> str:
     )
 
 
-def _cross(cx, cy, size, colour=INK, width=3.4) -> str:
+def draw_cross(cx, cy, size, colour=INK, width=3.4) -> str:
     h = size / 2
     return (
         f'<path d="M{cx-h:.1f},{cy-h:.1f} L{cx+h:.1f},{cy+h:.1f} '
@@ -72,7 +75,7 @@ def _fox(x, y, size) -> str:
         f'<g transform="translate({x:.1f},{y:.1f}) scale({s:.3f})">'
         '<path d="M0.2,0.2 L3.6,3.6 L8.4,3.6 L11.8,0.2 L11.5,6.2 '
         'C11.5,9.6 9.1,11.8 6,11.8 C2.9,11.8 0.5,9.6 0.5,6.2 Z" '
-        'fill="#D9453F" stroke="#FFFFFF" stroke-width="0.7"/>'
+        f'fill="{FOX_RED}" stroke="#FFFFFF" stroke-width="0.7"/>'
         "</g>"
         f'<circle cx="{x + 4.0 * s:.1f}" cy="{y + 6.2 * s:.1f}" r="{eye:.1f}" fill="#FFFFFF"/>'
         f'<circle cx="{x + 8.0 * s:.1f}" cy="{y + 6.2 * s:.1f}" r="{eye:.1f}" fill="#FFFFFF"/>'
@@ -86,7 +89,7 @@ def _reroll(x, y, size) -> str:
     cx, cy = x + size / 2, y + size / 2
     tip = size * 0.13
     return (
-        _rect(x, y, size, size, r=size * 0.22, fill=TOKEN_BG, stroke="#FFFFFF", sw=1.2)
+        rect(x, y, size, size, r=size * 0.22, fill=TOKEN_BG, stroke="#FFFFFF", sw=1.2)
         + f'<path d="M{cx:.1f},{cy - r:.1f} A{r:.1f},{r:.1f} 0 1 1 {cx - r:.1f},{cy:.1f}" '
         f'stroke="#FFFFFF" stroke-width="{size * 0.11:.1f}" fill="none" stroke-linecap="round"/>'
         + f'<path d="M{cx - r - tip:.1f},{cy - tip * 0.6:.1f} '
@@ -104,37 +107,51 @@ def bonus_icon(x: float, y: float, size: float, code: str | None) -> str:
     if code == REROLL:
         return _reroll(x, y, size)
     if code == PLUS1:
-        return _rect(
+        return rect(
             x, y, size, size, r=size * 0.22, fill=TOKEN_BG, stroke="#FFFFFF", sw=1.2
-        ) + _text(x + size / 2, y + size / 2, "+1", size * 0.52, "#FFFFFF")
+        ) + text(x + size / 2, y + size / 2, "+1", size * 0.52, "#FFFFFF")
 
     colour = BONUS_TARGET.get(code)
     if not colour:
         return ""
     fill, dark, _ = PALETTE[colour]
-    tile = _rect(x, y, size, size, r=size * 0.22, fill=fill, stroke="#FFFFFF", sw=1.2)
+    tile = rect(x, y, size, size, r=size * 0.22, fill=fill, stroke="#FFFFFF", sw=1.2)
     if code.endswith("X"):
-        return tile + _cross(x + size / 2, y + size / 2, size * 0.44, "#FFFFFF", size * 0.12)
-    return tile + _text(x + size / 2, y + size / 2, code[-1], size * 0.58, "#FFFFFF")
+        return tile + draw_cross(x + size / 2, y + size / 2, size * 0.44, "#FFFFFF", size * 0.12)
+    return tile + text(x + size / 2, y + size / 2, code[-1], size * 0.58, "#FFFFFF")
 
 
-def _panel(x, y, w, h, colour) -> str:
+def panel(x, y, w, h, colour) -> str:
     fill, dark, tint = PALETTE[colour]
-    return _rect(x, y, w, h, r=12, fill=tint, stroke=fill, sw=3)
+    return rect(x, y, w, h, r=12, fill=tint, stroke=fill, sw=3)
+
+
+def svg_document(body: str) -> str:
+    """Wrap drawing instructions in a page.
+
+    Both sides of a sheet go through here, so the front and the back are the
+    same size by construction — they are printed back to back.
+    """
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
+        f'width="{WIDTH}" height="{HEIGHT}">'
+        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="{PAPER}"/>'
+        f"{body}</svg>"
+    )
 
 
 # --------------------------------------------------------------------------
 
 
 def _render_tracks(sheet: Sheet, x: float, y: float, width: float) -> tuple[str, float]:
-    out = [_text(x, y + 14, "ronde", 16, "#666", anchor="start", weight="500")]
+    out = [text(x, y + 14, "ronde", 16, "#666", anchor="start", weight="500")]
     size = 44
     step = size + 14
     top = y + 30
     for i in range(sheet.rounds):
         bx = x + i * step
-        out.append(_rect(bx, top, size, size, r=8))
-        out.append(_text(bx + size / 2, top + size / 2, i + 1, 20))
+        out.append(rect(bx, top, size, size, r=8))
+        out.append(text(bx + size / 2, top + size / 2, i + 1, 20))
         bonus = sheet.round_bonus[i] if i < len(sheet.round_bonus) else None
         codes = bonus if isinstance(bonus, list) else ([bonus] if bonus else [])
         for j, code in enumerate(codes):
@@ -150,24 +167,24 @@ def _render_tracks(sheet: Sheet, x: float, y: float, width: float) -> tuple[str,
                 f'<circle cx="{cx:.1f}" cy="{track_y + 16:.1f}" r="12" '
                 f'fill="{BOX_FILL}" stroke="{BOX_EDGE}" stroke-width="1.6"/>'
             )
-        out.append(_text(x + 46 + 7 * 34 + 8, track_y + 16, label, 14, "#666", "start", "500"))
+        out.append(text(x + 46 + 7 * 34 + 8, track_y + 16, label, 14, "#666", "start", "500"))
         track_y += 42
     return "".join(out), track_y
 
 
 def _render_yellow(sheet: Sheet, x: float, y: float) -> str:
     y_field = sheet.yellow
-    out = [_panel(x, y, 4 * (BOX + GAP) + 88, 4 * (BOX + GAP) + 74, "yellow")]
+    out = [panel(x, y, 4 * (BOX + GAP) + 88, 4 * (BOX + GAP) + 74, "yellow")]
     ox, oy = x + 16, y + 16
     for r in range(4):
         for c in range(4):
             bx, by = ox + c * (BOX + GAP), oy + r * (BOX + GAP)
-            out.append(_rect(bx, by, BOX, BOX))
+            out.append(rect(bx, by, BOX, BOX))
             value = y_field.grid[r][c]
             if value is None:
-                out.append(_cross(bx + BOX / 2, by + BOX / 2, BOX * 0.5))
+                out.append(draw_cross(bx + BOX / 2, by + BOX / 2, BOX * 0.5))
             else:
-                out.append(_text(bx + BOX / 2, by + BOX / 2, value, 24))
+                out.append(text(bx + BOX / 2, by + BOX / 2, value, 24))
         out.append(
             bonus_icon(ox + 4 * (BOX + GAP) + 4, oy + r * (BOX + GAP) + 6, 34, y_field.row_bonus[r])
         )
@@ -178,7 +195,7 @@ def _render_yellow(sheet: Sheet, x: float, y: float) -> str:
             f'<circle cx="{cx:.1f}" cy="{star_y + 16:.1f}" r="17" '
             f'fill="{PALETTE["yellow"][0]}" stroke="#FFFFFF" stroke-width="1.6"/>'
         )
-        out.append(_text(cx, star_y + 16, y_field.col_score[c], 17, INK))
+        out.append(text(cx, star_y + 16, y_field.col_score[c], 17, INK))
     out.append(bonus_icon(ox + 4 * (BOX + GAP) + 4, star_y, 34, y_field.diag_bonus))
     # mark the diagonal that pays the bonus
     if y_field.diag_cells:
@@ -196,7 +213,7 @@ def _render_yellow(sheet: Sheet, x: float, y: float) -> str:
 def _render_blue(sheet: Sheet, x: float, y: float) -> str:
     b = sheet.blue
     cols = len(b.grid[0])
-    out = [_panel(x, y, cols * (BOX + GAP) + 88, 4 * (BOX + GAP) + 74, "blue")]
+    out = [panel(x, y, cols * (BOX + GAP) + 88, 4 * (BOX + GAP) + 74, "blue")]
     ox, oy = x + 16, y + 16
 
     ladder_y = oy
@@ -209,8 +226,8 @@ def _render_blue(sheet: Sheet, x: float, y: float) -> str:
             f'<circle cx="{cx:.1f}" cy="{ladder_y + 12:.1f}" r="11.5" '
             f'fill="{PALETTE["blue"][0]}" stroke="#FFFFFF" stroke-width="1.2"/>'
         )
-        out.append(_text(cx, ladder_y + 12, value, 11, "#FFFFFF"))
-        out.append(_text(cx, ladder_y + 30, i, 9.5, "#5A5A5A", weight="500"))
+        out.append(text(cx, ladder_y + 12, value, 11, "#FFFFFF"))
+        out.append(text(cx, ladder_y + 30, i, 9.5, "#5A5A5A", weight="500"))
 
     oy += 52
     for r, row in enumerate(b.grid):
@@ -218,8 +235,8 @@ def _render_blue(sheet: Sheet, x: float, y: float) -> str:
             if value is None:
                 continue
             bx, by = ox + c * (BOX + GAP), oy + r * (BOX + GAP)
-            out.append(_rect(bx, by, BOX, BOX))
-            out.append(_text(bx + BOX / 2, by + BOX / 2, value, 22, PALETTE["blue"][1]))
+            out.append(rect(bx, by, BOX, BOX))
+            out.append(text(bx + BOX / 2, by + BOX / 2, value, 22, PALETTE["blue"][1]))
         out.append(bonus_icon(ox + cols * (BOX + GAP) + 4, oy + r * (BOX + GAP) + 6, 34, b.row_bonus[r]))
     for c in range(cols):
         out.append(
@@ -239,7 +256,7 @@ def _render_row_field(
     chevrons: bool = False,
 ) -> str:
     n = len(bonuses)
-    out = [_panel(x, y, width, 104 if scores else 84, colour)]
+    out = [panel(x, y, width, 104 if scores else 84, colour)]
     ox = x + 16
     step = (width - 32) / n
     box = step - GAP
@@ -252,13 +269,13 @@ def _render_row_field(
                 f'<circle cx="{cx:.1f}" cy="{y + 20:.1f}" r="15" '
                 f'fill="{PALETTE[colour][0]}" stroke="#FFFFFF" stroke-width="1.4"/>'
             )
-            out.append(_text(cx, y + 20, value, 13, "#FFFFFF"))
+            out.append(text(cx, y + 20, value, 13, "#FFFFFF"))
 
     for i in range(n):
         bx = ox + i * step
-        out.append(_rect(bx, oy, box, box))
+        out.append(rect(bx, oy, box, box))
         if labels[i]:
-            out.append(_text(bx + box / 2, oy + box / 2, labels[i], 17, PALETTE[colour][1]))
+            out.append(text(bx + box / 2, oy + box / 2, labels[i], 17, PALETTE[colour][1]))
         out.append(bonus_icon(bx + box - 14, oy + box - 14, 28, bonuses[i]))
         if chevrons and i:
             # purple only accepts a value higher than the one before it
@@ -274,10 +291,7 @@ def _render_row_field(
 
 def render_svg(sheet: Sheet) -> str:
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
-        f'width="{WIDTH}" height="{HEIGHT}">',
-        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#FFFFFF"/>',
-        _text(MARGIN, MARGIN + 12, sheet.name or sheet.id, 18, "#444", "start", "700"),
+        text(MARGIN, MARGIN + 12, sheet.name or sheet.id, 18, "#444", "start", "700"),
     ]
 
     tracks, tracks_bottom = _render_tracks(sheet, MARGIN, MARGIN + 26, WIDTH - 2 * MARGIN)
@@ -314,10 +328,12 @@ def render_svg(sheet: Sheet) -> str:
             chevrons=True,
         )
     )
-    parts.append("</svg>")
-    return "".join(parts)
+    return svg_document("".join(parts))
 
 
 def write_svg(sheet: Sheet, path) -> None:
-    with open(path, "w") as handle:
+    # Explicit UTF-8: sheets carry non-ASCII glyphs (the game's name, the
+    # >= in green, the x in orange), and an SVG file with no XML declaration
+    # is read as UTF-8 by every parser regardless of the writer's locale.
+    with open(path, "w", encoding="utf-8") as handle:
         handle.write(render_svg(sheet))
