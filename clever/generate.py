@@ -61,7 +61,9 @@ BLUE_FOX_MIN_ROW = 1
 MAX_MUTATIONS = 80
 
 # How often the bot actually reaches each slot on the original sheet,
-# measured over 1500 games. Bonuses in green box 10 or blue row 2 are
+# measured over 1500 games by tools/measure_reach.py. These numbers describe
+# *this* bot: change how it plays and they need re-measuring, or the
+# generator will be holding layouts to a standard that no longer applies. Bonuses in green box 10 or blue row 2 are
 # almost never collected; bonuses in the first orange boxes almost always
 # are. A layout's worth is therefore not the bonuses it holds but the
 # bonuses you can expect to reach.
@@ -107,9 +109,11 @@ def reachable_value(layout: dict[Slot, str]) -> float:
         for slot, bonus in layout.items()
     )
 
-# Every candidate is played against the same dice sequence as the reference
-# sheet. Common random numbers: the two sheets meet identical luck, so the
-# difference between them is signal rather than sampling noise.
+# Candidate and reference are played on the same seed, which makes a run
+# reproducible. It does not make the comparison noise-free: measured, the
+# shared seed buys 0% variance reduction, because the moment the bot makes a
+# different choice on two sheets their dice streams desynchronise. Seeding
+# per game rather than per chunk recovers about 9% of it.
 SCREEN_SEED = 12345
 FINAL_SEED = 7
 

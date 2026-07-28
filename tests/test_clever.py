@@ -363,3 +363,43 @@ def test_deep_slots_are_worth_less_than_shallow_ones():
     assert slot_reach(("purple", "box", 2)) > slot_reach(("purple", "box", 9))
     assert slot_reach(("green", "box", 0)) > slot_reach(("green", "box", 8))
     assert slot_reach(("blue", "col", 0)) > slot_reach(("blue", "col", 3))
+
+
+def test_reach_curves_are_monotone_probabilities():
+    """Reaching box i+1 implies reaching box i, so a curve cannot rise."""
+    from clever.generate import (
+        BLUE_COL_REACH,
+        BLUE_ROW_REACH,
+        REACH,
+        YELLOW_DIAG_REACH,
+        YELLOW_ROW_REACH,
+    )
+
+    for field, curve in REACH.items():
+        assert all(0.0 <= p <= 1.0 for p in curve), field
+        assert curve == sorted(curve, reverse=True), f"{field} reach rises"
+    for curve in (YELLOW_ROW_REACH, BLUE_ROW_REACH, BLUE_COL_REACH):
+        assert all(0.0 <= p <= 1.0 for p in curve)
+    assert 0.0 <= YELLOW_DIAG_REACH <= 1.0
+
+
+def test_measure_reach_matches_the_table_it_feeds(sheet):
+    """The table is a property of the bot; keep the tool that regenerates it
+    structurally in step with the constants it is pasted into."""
+    import sys
+
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent))
+    from clever.generate import (
+        BLUE_COL_REACH,
+        BLUE_ROW_REACH,
+        REACH,
+        YELLOW_ROW_REACH,
+    )
+    from tools.measure_reach import measure
+
+    table = measure(games=40, seed=1)
+    for field in ("green", "orange", "purple"):
+        assert len(table[field]) == len(REACH[field])
+    assert len(table["yellow_row"]) == len(YELLOW_ROW_REACH)
+    assert len(table["blue_row"]) == len(BLUE_ROW_REACH)
+    assert len(table["blue_col"]) == len(BLUE_COL_REACH)

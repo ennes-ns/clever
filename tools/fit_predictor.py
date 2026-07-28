@@ -22,7 +22,7 @@ import statistics
 from concurrent.futures import ProcessPoolExecutor
 
 from clever.generate import generate_sheet
-from clever.model import COLOURS, FOX, PLUS1, REROLL, Sheet
+from clever.model import FOX, PLUS1, REROLL, Sheet
 from clever.simulate import evaluate_sheet
 
 ROW_FIELDS = ("green", "orange", "purple")

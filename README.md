@@ -76,6 +76,11 @@ in 93% van de potjes en vakje 9 in 8%; blauw rij 3 vrijwel nooit. Elke
 bonus wordt gewogen met die kans, en een mutatie wordt alleen geaccepteerd
 als de totale bereikbare waarde dicht bij die van het origineel blijft.
 
+Let op: die tabel beschrijft *deze* bot. Verandert de speler, dan beschrijft
+hij een speler die niet meer bestaat en houdt de generator bladen aan een
+maatstaf die stilletjes verschoven is. `tools/measure_reach.py` meet 'm
+opnieuw; draai die na elke wijziging aan `clever/bot.py`.
+
 Effect op vier vaste seeds, variatie 0,8: van 159 seconden met 3 van de 4
 mislukt naar 79 seconden met 4 van de 4 geaccepteerd.
 
@@ -204,6 +209,7 @@ de generator systematisch te gulle bladen maakte.
 python3 -m pytest tests/ -q
 python3 tools/tune_bot.py --configs 60 --games 200
 python3 tools/fit_predictor.py --sheets 200 --games 400
+python3 tools/measure_reach.py --games 1500   # na elke wijziging aan bot.py
 ```
 
 `clever/model.py` datamodel · `engine.py` regels · `bot.py` speler ·
