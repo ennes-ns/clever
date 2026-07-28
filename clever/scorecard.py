@@ -13,14 +13,16 @@ from __future__ import annotations
 
 from .model import COLOURS, Sheet
 from .render import (
+    FOX_RED,
     HEIGHT,
     INK,
     MARGIN,
+    PAPER,
     PALETTE,
     WIDTH,
-    _panel,
-    _rect,
-    _text,
+    panel,
+    rect,
+    text,
 )
 
 FIELD_LABEL = {
@@ -33,6 +35,12 @@ FIELD_LABEL = {
 
 ROW_H = 84
 WRITE_BOX = 110
+
+FOX_TINT = "#F6F1EC"
+FOX_INK = "#8A2B27"
+TOTAL_TINT = "#F0F0F0"
+TOTAL_EDGE = "#8A8A8A"
+CAPTION = "#5A5A5A"
 
 
 def _how_it_scores(sheet: Sheet, colour: str) -> str:
@@ -50,14 +58,14 @@ def _how_it_scores(sheet: Sheet, colour: str) -> str:
 
 
 def _score_row(sheet: Sheet, colour: str, x: float, y: float, width: float) -> str:
-    fill, dark, tint = PALETTE[colour]
-    out = [_panel(x, y, width, ROW_H - 8, colour)]
-    out.append(_text(x + 18, y + 26, FIELD_LABEL[colour], 22, dark, "start", "700"))
+    _, dark, _tint = PALETTE[colour]
+    out = [panel(x, y, width, ROW_H - 8, colour)]
+    out.append(text(x + 18, y + 26, FIELD_LABEL[colour], 22, dark, "start", "700"))
     out.append(
-        _text(x + 18, y + 50, _how_it_scores(sheet, colour), 13, "#5A5A5A", "start", "500")
+        text(x + 18, y + 50, _how_it_scores(sheet, colour), 13, CAPTION, "start", "500")
     )
     box_x = x + width - WRITE_BOX - 16
-    out.append(_rect(box_x, y + 12, WRITE_BOX, ROW_H - 32, r=8))
+    out.append(rect(box_x, y + 12, WRITE_BOX, ROW_H - 32, r=8))
     return "".join(out)
 
 
@@ -66,9 +74,9 @@ def render_score_sheet_svg(sheet: Sheet) -> str:
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
         f'width="{WIDTH}" height="{HEIGHT}">',
-        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#FFFFFF"/>',
-        _text(MARGIN, MARGIN + 12, "Score", 22, "#444", "start", "700"),
-        _text(
+        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="{PAPER}"/>',
+        text(MARGIN, MARGIN + 12, "Score", 22, "#444", "start", "700"),
+        text(
             WIDTH - MARGIN, MARGIN + 14, sheet.name or sheet.id,
             13, "#8A8A8A", "end", "500",
         ),
@@ -83,36 +91,36 @@ def render_score_sheet_svg(sheet: Sheet) -> str:
     # how many you caught, and what the weakest field ended on.
     y += 10
     parts.append(
-        _rect(MARGIN, y, width, ROW_H, r=12, fill="#F6F1EC", stroke="#D9453F", sw=3)
+        rect(MARGIN, y, width, ROW_H, r=12, fill=FOX_TINT, stroke=FOX_RED, sw=3)
     )
-    parts.append(_text(MARGIN + 18, y + 26, "vossen", 22, "#8A2B27", "start", "700"))
+    parts.append(text(MARGIN + 18, y + 26, "vossen", 22, FOX_INK, "start", "700"))
     parts.append(
-        _text(
+        text(
             MARGIN + 18, y + 50,
             "aantal vossen × je laagst scorende veld",
-            13, "#5A5A5A", "start", "500",
+            13, CAPTION, "start", "500",
         )
     )
     small = 66
     box_h = ROW_H - 32
     fox_x = MARGIN + width - WRITE_BOX - small * 2 - 62
-    parts.append(_rect(fox_x, y + 12, small, box_h, r=8))
-    parts.append(_text(fox_x + small + 13, y + 12 + box_h / 2, "×", 20, INK))
-    parts.append(_rect(fox_x + small + 26, y + 12, small, box_h, r=8))
-    parts.append(_text(fox_x + small * 2 + 39, y + 12 + box_h / 2, "=", 20, INK))
-    parts.append(_rect(MARGIN + width - WRITE_BOX - 16, y + 12, WRITE_BOX, box_h, r=8))
+    parts.append(rect(fox_x, y + 12, small, box_h, r=8))
+    parts.append(text(fox_x + small + 13, y + 12 + box_h / 2, "×", 20, INK))
+    parts.append(rect(fox_x + small + 26, y + 12, small, box_h, r=8))
+    parts.append(text(fox_x + small * 2 + 39, y + 12 + box_h / 2, "=", 20, INK))
+    parts.append(rect(MARGIN + width - WRITE_BOX - 16, y + 12, WRITE_BOX, box_h, r=8))
 
     y += ROW_H + 26
     parts.append(
-        _rect(MARGIN, y, width, ROW_H, r=12, fill="#F0F0F0", stroke="#8A8A8A", sw=3)
+        rect(MARGIN, y, width, ROW_H, r=12, fill=TOTAL_TINT, stroke=TOTAL_EDGE, sw=3)
     )
-    parts.append(_text(MARGIN + 18, y + ROW_H / 2, "totaal", 26, INK, "start", "700"))
+    parts.append(text(MARGIN + 18, y + ROW_H / 2, "totaal", 26, INK, "start", "700"))
     parts.append(
-        _rect(MARGIN + width - WRITE_BOX - 16, y + 12, WRITE_BOX, ROW_H - 32, r=8)
+        rect(MARGIN + width - WRITE_BOX - 16, y + 12, WRITE_BOX, ROW_H - 32, r=8)
     )
 
     parts.append(
-        _text(
+        text(
             MARGIN, HEIGHT - MARGIN - 6,
             "Print op de achterzijde van het scoreblad.",
             12, "#9A9A9A", "start", "500",
@@ -123,5 +131,5 @@ def render_score_sheet_svg(sheet: Sheet) -> str:
 
 
 def write_score_sheet_svg(sheet: Sheet, path) -> None:
-    with open(path, "w") as handle:
+    with open(path, "w", encoding="utf-8") as handle:
         handle.write(render_score_sheet_svg(sheet))

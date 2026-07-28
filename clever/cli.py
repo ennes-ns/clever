@@ -18,15 +18,21 @@ from .scorecard import write_score_sheet_svg
 from .simulate import Comparison, evaluate_sheet
 
 
-def _write_outputs(sheet, out_dir: Path, back: bool = True) -> tuple[Path, Path]:
+def _write_outputs(
+    sheet, out_dir: Path, back: bool = True
+) -> list[Path]:
+    """Write a sheet's files and return every path written."""
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = out_dir / f"{sheet.id}.json"
     svg_path = out_dir / f"{sheet.id}.svg"
     sheet.save(json_path)
     write_svg(sheet, svg_path)
+    written = [json_path, svg_path]
     if back:
-        write_score_sheet_svg(sheet, out_dir / f"{sheet.id}-achterzijde.svg")
-    return json_path, svg_path
+        back_path = out_dir / f"{sheet.id}-achterzijde.svg"
+        write_score_sheet_svg(sheet, back_path)
+        written.append(back_path)
+    return written
 
 
 def cmd_generate(args: argparse.Namespace) -> None:
@@ -63,10 +69,10 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 f"{result.attempts} pogingen; het dichtstbijzijnde blad is "
                 "gebruikt."
             )
-        json_path, svg_path = _write_outputs(result.sheet, out_dir, back=not args.no_back)
-        print(f"Geschreven: {json_path}  {svg_path}")
-        if not args.no_back:
-            print(f"            {out_dir / (result.sheet.id + '-achterzijde.svg')}")
+        for i, path in enumerate(
+            _write_outputs(result.sheet, out_dir, back=not args.no_back)
+        ):
+            print(f"{'Geschreven:' if i == 0 else '           '} {path}")
 
 
 def _report(sheet, games: int, seed: int, compare_to_original: bool) -> None:
@@ -93,8 +99,8 @@ def cmd_original(args: argparse.Namespace) -> None:
     print(f"{sheet.name}\n")
     _report(sheet, args.games, args.seed, compare_to_original=False)
     if args.out:
-        _write_outputs(sheet, Path(args.out), back=not args.no_back)
-        print(f"\nGeschreven in {args.out}/")
+        written = _write_outputs(sheet, Path(args.out), back=not args.no_back)
+        print("\nGeschreven: " + "\n            ".join(str(p) for p in written))
 
 
 def build_parser() -> argparse.ArgumentParser:

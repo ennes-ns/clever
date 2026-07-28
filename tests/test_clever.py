@@ -276,7 +276,9 @@ def test_svg_renders_every_bonus_and_closes(sheet):
     assert svg.startswith("<svg") and svg.endswith("</svg>")
     assert svg.count("<rect") > 40
     # every bonus icon on the sheet reaches the drawing
-    assert svg.count('fill="#D9453F"') == sheet.fox_count()
+    from clever.render import FOX_RED
+
+    assert svg.count(f'fill="{FOX_RED}"') == sheet.fox_count()
 
 
 def test_svg_survives_a_generated_sheet():
@@ -365,7 +367,23 @@ def test_score_sheet_reflects_its_own_sheet():
 
 def test_score_sheet_has_a_box_for_every_number(sheet):
     """Five fields, the two-part fox row, and a total: nine boxes to fill."""
+    from clever.render import BOX_EDGE, BOX_FILL
     from clever.scorecard import render_score_sheet_svg
 
     svg = render_score_sheet_svg(sheet)
-    assert svg.count('fill="#FFFFFF" stroke="#B4B4B4"') == 9
+    assert svg.count(f'fill="{BOX_FILL}" stroke="{BOX_EDGE}"') == 9
+
+
+def test_svg_files_are_written_as_utf8(sheet, tmp_path):
+    """Sheets carry non-ASCII glyphs; the writer must not follow the locale."""
+    from clever.render import write_svg
+    from clever.scorecard import write_score_sheet_svg
+
+    front, back = tmp_path / "f.svg", tmp_path / "b.svg"
+    write_svg(sheet, front)
+    write_score_sheet_svg(sheet, back)
+    for path in (front, back):
+        content = path.read_text(encoding="utf-8")
+        assert content.startswith("<svg") and content.endswith("</svg>")
+    assert "≥" in front.read_text(encoding="utf-8")
+    assert "×" in back.read_text(encoding="utf-8")
