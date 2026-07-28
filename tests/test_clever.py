@@ -360,3 +360,23 @@ def test_a_free_entry_looks_down_its_own_chain(sheet):
         state.apply(Placement("yellow", cell))
     chosen = bot._greedy_chooser(state, state.yellow_free_options())
     assert chosen.detail == row[-1], "should finish the row it can finish"
+
+
+def test_the_tuner_compares_against_the_shipping_weights():
+    """A hardcoded copy would go stale and silently claim improvements."""
+    import sys
+
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent))
+    from tools.tune_bot import CURRENT
+
+    assert CURRENT["CONTINUATION"] == bot.CONTINUATION
+    assert CURRENT["OPTIMISM_EARLY"] == bot.OPTIMISM_EARLY
+    assert CURRENT["fox"] == bot.BONUS_VALUE[FOX]
+    assert CURRENT["token"] == bot.BONUS_VALUE["reroll"]
+
+
+def test_chooser_is_built_once_per_depth():
+    """The chain is walked inside the option loop; rebuilding it there would
+    allocate a closure per candidate square."""
+    assert bot._make_chooser(2) is bot._make_chooser(2)
+    assert bot._make_chooser(1) is not bot._make_chooser(2)

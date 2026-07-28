@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
+from functools import lru_cache
 
 from .engine import (
     DICE,
@@ -222,6 +223,7 @@ def evaluate(state: GameState) -> float:
     return total
 
 
+@lru_cache(maxsize=None)
 def _make_chooser(depth: int):
     """Spend a free entry on the square that looks best.
 
@@ -229,6 +231,9 @@ def _make_chooser(depth: int):
     the chooser plays that chain out before scoring the option. Chains are
     rare, so this costs almost nothing on average and stops the bot from
     walking past the cascades the game is built around.
+
+    Cached per depth: the chain is walked inside the option loop, so
+    rebuilding the closure there would allocate one per candidate square.
     """
 
     def chooser(state: GameState, options: list[Placement]) -> Placement | None:

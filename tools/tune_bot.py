@@ -75,18 +75,31 @@ def score_config(args: tuple[dict[str, float], int, int]) -> tuple[float, dict]:
     return statistics.fmean(totals), cfg
 
 
-CURRENT = {
-    "OPTIMISM_EARLY": 0.62,
-    "OPTIMISM_LATE": 0.20,
-    "ANTICIPATION": 0.40,
-    "LOOKAHEAD_DECAY": 0.48,
-    "REROLL_FLOOR": 7.7,
-    "PLUS_ONE_FLOOR": 9.5,
-    "fox": 14.4,
-    "free_entry": 14.1,
-    "token": 2.0,
-    "CONTINUATION": 3.2,
-}
+def _incumbent() -> dict[str, float]:
+    """The weights clever/bot.py is currently using.
+
+    Read from the module rather than copied here. The whole job of this tool
+    is to say whether a candidate beats what is shipping, and a hardcoded
+    copy would go stale the first time the bot is tuned — quietly, and in the
+    direction of claiming improvements that are not there.
+
+    Snapshotted at import, before apply_config can mutate BONUS_VALUE.
+    """
+    return {
+        "OPTIMISM_EARLY": B.OPTIMISM_EARLY,
+        "OPTIMISM_LATE": B.OPTIMISM_LATE,
+        "ANTICIPATION": B.ANTICIPATION,
+        "LOOKAHEAD_DECAY": B.LOOKAHEAD_DECAY,
+        "REROLL_FLOOR": B.REROLL_FLOOR,
+        "PLUS_ONE_FLOOR": B.PLUS_ONE_FLOOR,
+        "fox": B.BONUS_VALUE[B.FOX],
+        "free_entry": B.BONUS_VALUE[B.ORANGE_5],
+        "token": B.BONUS_VALUE[B.REROLL],
+        "CONTINUATION": B.CONTINUATION,
+    }
+
+
+CURRENT = _incumbent()
 
 SEARCH_SEED = 99
 HOLDOUT_SEED = 5150
