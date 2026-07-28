@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 out/
 .pytest_cache/
+
+# scratch worktrees for background agents
+.claude/worktrees/
