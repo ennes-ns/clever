@@ -28,6 +28,8 @@ from .engine import (
     roll,
 )
 from .model import (
+    ANY_6,
+    ANY_X,
     FOX,
     ORANGE_4,
     ORANGE_5,
@@ -56,6 +58,11 @@ BONUS_VALUE = {
     ORANGE_5: 14.1,
     ORANGE_6: 15.2,
     PURPLE_6: 14.1,
+    # The round jokers are strictly better than a colour-specific free entry:
+    # they buy the same thing without dictating where it goes. Priced just
+    # above the best of them.
+    ANY_X: 16.0,
+    ANY_6: 16.0,
 }
 
 # How much a field is judged on its ladder rather than on banked points.

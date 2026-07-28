@@ -28,17 +28,14 @@ import random
 from dataclasses import dataclass
 
 from .model import (
-    BLUE_X,
+    ANY_6,
+    ANY_X,
     BONUS_TARGET,
     COLOURS,
     FOX,
     GRANT_POOL,
-    GREEN_X,
-    ORANGE_5,
     PLUS1,
-    PURPLE_6,
     REROLL,
-    YELLOW_X,
     BlueField,
     GreenField,
     OrangeField,
@@ -84,14 +81,14 @@ MAX_MUTATIONS = 80
 # judged — the table is a yardstick, not a prediction of how far the bot will
 # actually get on the candidate.
 REACH = {
-    "green": [0.99, 0.91, 0.83, 0.62, 0.38, 0.33, 0.29, 0.19, 0.10, 0.03, 0.00],
-    "orange": [0.99, 0.99, 0.98, 0.97, 0.88, 0.79, 0.71, 0.56, 0.43, 0.28, 0.15],
-    "purple": [1.00, 0.99, 0.94, 0.84, 0.70, 0.56, 0.32, 0.16, 0.08, 0.02, 0.00],
+    "green": [0.98, 0.89, 0.84, 0.68, 0.40, 0.35, 0.30, 0.20, 0.15, 0.03, 0.01],
+    "orange": [0.99, 0.99, 0.99, 0.98, 0.89, 0.79, 0.75, 0.58, 0.48, 0.29, 0.23],
+    "purple": [1.00, 0.99, 0.91, 0.81, 0.63, 0.43, 0.28, 0.12, 0.05, 0.00, 0.00],
 }
-YELLOW_ROW_REACH = [0.01, 0.07, 0.08, 0.04]
-YELLOW_DIAG_REACH = 0.02
-BLUE_ROW_REACH = [0.23, 0.02, 0.00]
-BLUE_COL_REACH = [0.04, 0.14, 0.14, 0.00]
+YELLOW_ROW_REACH = [0.01, 0.05, 0.07, 0.03]
+YELLOW_DIAG_REACH = 0.01
+BLUE_ROW_REACH = [0.28, 0.03, 0.00]
+BLUE_COL_REACH = [0.04, 0.24, 0.21, 0.00]
 
 # What a bonus is worth if you do reach it. A free entry is an extra die out
 # of nowhere and can start a chain; a token is worth far less.
@@ -199,10 +196,12 @@ GREEN_SUM_MIN, GREEN_SUM_MAX = 34, 38
 GREEN_SCORES = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66]
 
 # Round-track bonuses: two re-rolls and a +1 over the first three rounds,
-# then a choice between two free entries. The choice pool holds one grant
-# per colour so the two options always target different fields.
+# then the pair of jokers. The jokers are not a colour choice and are not
+# varied — a cross anywhere or a six anywhere is the strongest thing on the
+# sheet, and swapping either for a colour-specific grant would hand that
+# colour a fourth free entry and tilt the three-per-colour balance.
 ROUND_TOKENS = (REROLL, REROLL, PLUS1)
-ROUND_CHOICE_POOL = (YELLOW_X, BLUE_X, GREEN_X, ORANGE_5, PURPLE_6)
+ROUND_CHOICE = [ANY_X, ANY_6]
 BLUE_LADDER = [0, 1, 2, 4, 7, 11, 16, 22, 29, 37, 46, 56]
 YELLOW_COL_SCORES = [10, 14, 16, 20]
 
@@ -367,8 +366,7 @@ def valid_green_thresholds(thresholds: list[int]) -> bool:
 def generate_round_bonus(rounds: int, rng: random.Random) -> list[object]:
     tokens = list(ROUND_TOKENS)
     rng.shuffle(tokens)
-    choice = list(rng.sample(ROUND_CHOICE_POOL, 2))
-    track: list[object] = tokens + [choice]
+    track: list[object] = tokens + [list(ROUND_CHOICE)]
     return track + [None] * max(0, rounds - len(track))
 
 
@@ -377,10 +375,7 @@ def valid_round_bonus(track: list[object]) -> bool:
     if sorted(tokens) != sorted(ROUND_TOKENS):
         return False
     choice = track[3] if len(track) > 3 else None
-    if not isinstance(choice, list) or len(choice) != 2:
-        return False
-    targets = {BONUS_TARGET.get(b) for b in choice}
-    return len(targets) == 2 and None not in targets
+    return isinstance(choice, list) and sorted(choice) == sorted(ROUND_CHOICE)
 
 
 def generate_yellow_grid(rng: random.Random, anti: bool = True) -> list[list[int | None]]:

@@ -100,9 +100,17 @@ die band is precies wat groen ervan weerhoudt de beste of slechtste rij van
 het blad te worden.
 
 **De rondetrack** houdt twee herworpen en één +1 over de eerste drie rondes,
-in willekeurige volgorde, en biedt in ronde 4 een keuze tussen twee gratis
-invoeren in verschillende kleuren. Die keuze staat los van de
-drie-per-kleur-telling op het blad: er wordt er maar één van opgehaald.
+in willekeurige volgorde. Ronde 4 biedt de twee **jokers**: een kruisje dat
+je overal mag zetten, of een 6 die je overal mag neerzetten. Die noemen geen
+kleur en worden niet gevarieerd — ze zijn het sterkste wat er op het blad
+staat, en er één inruilen voor een kleurgebonden bonus zou die kleur een
+vierde gratis invoer geven en de drie-per-kleur-balans kantelen.
+
+Het joker-kruisje gaat naar geel, blauw of groen: velden waar een invoer
+alleen een kruisje is. Oranje en paars willen een waarde, dus daar kan een
+kaal kruisje niet heen. De joker-6 gaat juist wél naar oranje en paars, haalt
+elke groene drempel, en kruist een 6 in geel — maar niet naar blauw, dat de
+som van twee stenen leest in plaats van één waarde.
 
 ## Monte Carlo
 
@@ -169,7 +177,7 @@ run promoveerde een config die zeven punten won op de zoekreeks en er zes
 verloor op verse dobbelstenen. De laatste zoekronde vond niets dat de
 zittende gewichten op held-out dobbelstenen verslaat, dus die staan er nog.
 
-**De absolute score is bot-relatief.** De bot haalt gemiddeld ~100 punten op
+**De absolute score is bot-relatief.** De bot haalt gemiddeld ~102 punten op
 het origineel; een goede menselijke speler haalt aanzienlijk meer, vooral
 doordat die de bonusketting veel verder doorzet en meer vossen ophaalt.
 Gebruik het getal om bladen met elkaar te vergelijken, niet als voorspelling

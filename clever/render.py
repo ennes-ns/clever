@@ -9,6 +9,8 @@ readable to anyone who knows the game.
 from __future__ import annotations
 
 from .model import (
+    ANY_6,
+    ANY_X,
     BONUS_TARGET,
     FOX,
     PLUS1,
@@ -30,6 +32,7 @@ INK = "#2B2B2B"
 BOX_FILL = "#FFFFFF"
 BOX_EDGE = "#B4B4B4"
 TOKEN_BG = "#2B2B2B"
+JOKER_BG = "#6E6E6E"  # the round jokers belong to no colour, so neither does their tile
 FOX_RED = "#D9453F"
 PAPER = "#FFFFFF"
 
@@ -110,6 +113,18 @@ def bonus_icon(x: float, y: float, size: float, code: str | None) -> str:
         return rect(
             x, y, size, size, r=size * 0.22, fill=TOKEN_BG, stroke="#FFFFFF", sw=1.2
         ) + text(x + size / 2, y + size / 2, "+1", size * 0.52, "#FFFFFF")
+
+    if code in (ANY_X, ANY_6):
+        # A joker names no field, so it gets a neutral tile: a bare cross for
+        # "cross anywhere", a bare 6 for "a six anywhere".
+        tile = rect(
+            x, y, size, size, r=size * 0.22, fill=JOKER_BG, stroke="#FFFFFF", sw=1.2
+        )
+        if code == ANY_X:
+            return tile + draw_cross(
+                x + size / 2, y + size / 2, size * 0.44, "#FFFFFF", size * 0.12
+            )
+        return tile + text(x + size / 2, y + size / 2, "6", size * 0.58, "#FFFFFF")
 
     colour = BONUS_TARGET.get(code)
     if not colour:

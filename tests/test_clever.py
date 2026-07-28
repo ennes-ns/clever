@@ -13,7 +13,12 @@ import pytest
 
 from clever import bot
 from clever.cli import _write_outputs, format_written
-from clever.engine import GameState, Placement, resolve_bonuses
+from clever.engine import (
+    GameState,
+    Placement,
+    free_entry_placements,
+    resolve_bonuses,
+)
 from clever.generate import (
     GREEN_SUM_MAX,
     GREEN_SUM_MIN,
@@ -29,7 +34,14 @@ from clever.generate import (
     valid_round_bonus,
     yellow_column_scores,
 )
-from clever.model import BONUS_TARGET, COLOURS, FOX, original_sheet
+from clever.model import (
+    ANY_6,
+    ANY_X,
+    BONUS_TARGET,
+    COLOURS,
+    FOX,
+    original_sheet,
+)
 from clever.render import (
     BOX_EDGE,
     BOX_FILL,
@@ -326,11 +338,43 @@ def test_generated_round_tracks_are_valid(sheet):
         assert len(track) == sheet.rounds
 
 
-def test_round_choice_always_offers_two_different_colours(sheet):
+def test_round_four_offers_the_two_jokers(sheet):
+    """The round-track crosses name no colour: a cross anywhere or a six
+    anywhere. Handing one of those slots to a colour would give that colour a
+    fourth free entry and tilt the three-per-colour balance."""
     rng = random.Random(15)
     for _ in range(30):
-        choice = generate_round_bonus(sheet.rounds, rng)[3]
-        assert BONUS_TARGET[choice[0]] != BONUS_TARGET[choice[1]]
+        assert sorted(generate_round_bonus(sheet.rounds, rng)[3]) == sorted(
+            [ANY_6, ANY_X]
+        )
+    assert sorted(sheet.round_bonus[3]) == sorted([ANY_6, ANY_X])
+
+
+def test_a_joker_cross_goes_anywhere_a_bare_cross_goes(sheet):
+    """Yellow, blue and green take a cross on its own; orange and purple need
+    a value written, so a bare cross cannot go there."""
+    state = GameState(sheet=sheet)
+    colours = {p.colour for p in free_entry_placements(state, ANY_X)}
+    assert colours == {"yellow", "blue", "green"}
+
+
+def test_a_joker_six_goes_wherever_a_six_goes(sheet):
+    """A six clears any green threshold, writes itself in orange and purple,
+    and crosses a yellow 6 — but blue reads a sum, not a single value."""
+    state = GameState(sheet=sheet)
+    placements = free_entry_placements(state, ANY_6)
+    assert {p.colour for p in placements} == {"yellow", "green", "orange", "purple"}
+    for p in placements:
+        if p.colour == "yellow":
+            r, c = p.detail
+            assert sheet.yellow.grid[r][c] == 6
+        elif p.colour in ("orange", "purple"):
+            assert p.detail == 6
+
+
+def test_jokers_belong_to_no_colour():
+    """They are a choice offered once, not a grant a colour can count on."""
+    assert ANY_X not in BONUS_TARGET and ANY_6 not in BONUS_TARGET
 
 
 def test_parallel_and_serial_simulation_agree(sheet):

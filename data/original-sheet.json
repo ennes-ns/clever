@@ -1,7 +1,7 @@
 {
   "id": "original-a",
   "name": "Ganz schön clever — origineel blad",
-  "note": "Handmatig uitgelezen van een foto van het originele blad. Bonus-codes: reroll, plus1, fox, yellowX, blueX, greenX, orange4, orange5, orange6, purple6.",
+  "note": "Handmatig uitgelezen van een foto van het originele blad. Bonus-codes: reroll, plus1, fox, yellowX, blueX, greenX, orange4, orange5, orange6, purple6, en de rondejokers anyX en any6.",
 
   "rounds": {
     "count": 6,
@@ -9,7 +9,7 @@
       "reroll",
       "plus1",
       "reroll",
-      ["yellowX", "purple6"],
+      ["anyX", "any6"],
       null,
       null
     ],

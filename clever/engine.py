@@ -12,6 +12,8 @@ import random
 from dataclasses import dataclass, field
 
 from .model import (
+    ANY_6,
+    ANY_X,
     BONUS_TARGET,
     BLUE_X,
     FOX,
@@ -20,6 +22,7 @@ from .model import (
     ORANGE_5,
     ORANGE_6,
     PLUS1,
+    JOKERS,
     PURPLE_6,
     REROLL,
     Sheet,
@@ -231,7 +234,29 @@ class GameState:
 
 
 def free_entry_placements(state: GameState, bonus: str) -> list[Placement]:
-    """The entries a free-entry bonus may be spent on."""
+    """The entries a free-entry bonus may be spent on.
+
+    The round track's two jokers are the wide cases. A joker cross goes in
+    any field where an entry is just a cross — yellow, blue, green — but not
+    into orange or purple, which need a value written. A joker six is a die
+    showing 6 and so goes wherever a 6 can: it crosses a yellow 6, clears any
+    green threshold, and writes a 6 in orange or purple. Blue is out, since
+    blue reads the sum of two dice rather than one value.
+    """
+    if bonus == ANY_X:
+        options = state.yellow_free_options() + state.blue_free_options()
+        if state.green_count < len(state.sheet.green.threshold):
+            options.append(Placement("green"))
+        return options
+    if bonus == ANY_6:
+        options = state.yellow_options(6)
+        if state.green_ok(6):
+            options.append(Placement("green"))
+        if state.orange_ok():
+            options.append(Placement("orange", 6))
+        if state.purple_ok(6):
+            options.append(Placement("purple", 6))
+        return options
     if bonus == YELLOW_X:
         return state.yellow_free_options()
     if bonus == BLUE_X:
@@ -269,7 +294,7 @@ def resolve_bonuses(state: GameState, bonuses: list[str], chooser) -> None:
             state.plus_ones += 1
         elif bonus == FOX:
             state.foxes += 1
-        elif bonus in BONUS_TARGET:
+        elif bonus in BONUS_TARGET or bonus in JOKERS:
             options = free_entry_placements(state, bonus)
             if not options:
                 continue

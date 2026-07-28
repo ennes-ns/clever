@@ -23,6 +23,14 @@ ORANGE_5 = "orange5"
 ORANGE_6 = "orange6"
 PURPLE_6 = "purple6"
 
+# The round track's jokers. Unlike every other free entry these name no
+# colour: the cross goes in any field that takes a bare cross, and the six is
+# a die showing 6 usable wherever a value is written. They are deliberately
+# absent from BONUS_TARGET — asking which colour they grant has no answer.
+ANY_X = "anyX"
+ANY_6 = "any6"
+JOKERS = (ANY_X, ANY_6)
+
 COLOURS = ("yellow", "blue", "green", "orange", "purple")
 
 # Which colour field does a bonus write into? Tokens write into none.
@@ -37,7 +45,9 @@ BONUS_TARGET = {
 }
 
 # The "free entry" grants. The original sheet hands out exactly three per
-# colour, and the orange three are the three distinct values 4/5/6.
+# colour, and the orange three are the three distinct values 4/5/6. The
+# round track's jokers are not counted here: they are a choice offered once,
+# not a grant belonging to a colour.
 GRANT_POOL = {
     "yellow": [YELLOW_X, YELLOW_X, YELLOW_X],
     "blue": [BLUE_X, BLUE_X, BLUE_X],
