@@ -22,14 +22,17 @@ import statistics
 from concurrent.futures import ProcessPoolExecutor
 
 from clever.generate import generate_sheet
-from clever.model import FOX, PLUS1, REROLL, Sheet
+from clever.model import FOX, PLUS1, REROLL, Sheet, original_sheet
 from clever.simulate import evaluate_sheet
-
-ROW_FIELDS = ("green", "orange", "purple")
 
 
 def features(sheet: Sheet) -> dict[str, float]:
-    """Cheap structural descriptors, all computable without rolling a die."""
+    """Cheap structural descriptors, all computable without rolling a die.
+
+    Some of these come out constant across every sheet the generator can
+    produce — the design rules see to that — and `main` drops those before
+    fitting rather than letting them pad the feature count.
+    """
     out: dict[str, float] = {}
 
     # How deep into each row field its bonuses sit. Bonuses placed late are
@@ -142,11 +145,24 @@ def main() -> None:
         generate_sheet(variation=rng.uniform(0.3, 1.0), rng=rng, sheet_id=f"s{i}")
         for i in range(args.sheets)
     ]
+    work = [(s, args.games, 4242) for s in sheets]
+    work.append((original_sheet(), args.games, 4242))
     with ProcessPoolExecutor() as pool:
-        means = list(pool.map(_measure, [(s, args.games, 4242) for s in sheets]))
+        measured = list(pool.map(_measure, work))
+    means, original_mean = measured[:-1], measured[-1]
 
-    names = sorted(features(sheets[0]))
-    rows = [[features(s)[k] for k in names] + [1.0] for s in sheets]
+    table = [features(s) for s in sheets]
+    names = sorted(table[0])
+    # The design rules make some descriptors constant by construction: three
+    # grants per colour and a fixed token pool pin `grants` and `tokens`, and
+    # purple's nine bonuses filling its nine free boxes pin `purple_depth`. A
+    # constant column explains nothing, so drop it rather than let it inflate
+    # the apparent size of the feature set.
+    constant = [n for n in names if max(f[n] for f in table) == min(f[n] for f in table)]
+    names = [n for n in names if n not in constant]
+    if constant:
+        print(f"dropped {len(constant)} constant features: {', '.join(constant)}")
+    rows = [[f[k] for k in names] + [1.0] for f in table]
 
     split = int(len(rows) * 0.75)
     coef = _fit(rows[:split], means[:split])
@@ -160,27 +176,37 @@ def main() -> None:
     ss_res = sum((p - t) ** 2 for p, t in zip(predictions, held_means))
     ss_tot = sum((t - baseline) ** 2 for t in held_means)
     r2 = 1 - ss_res / ss_tot if ss_tot else 0.0
+    mae = statistics.fmean([abs(p - t) for p, t in zip(predictions, held_means)])
 
-    print(f"{args.sheets} sheets x {args.games} games")
-    print(f"measured mean {statistics.fmean(means):.1f}, sd {statistics.pstdev(means):.1f}")
-    print(f"held-out R^2  {r2:.3f}")
-    print(f"held-out mean abs error  {statistics.fmean([abs(p - t) for p, t in zip(predictions, held_means)]):.2f}")
+    print(f"{args.sheets} sheets x {args.games} games, {len(names)} features")
+    print(
+        f"measured mean {statistics.fmean(means):.1f}, "
+        f"sd {statistics.pstdev(means):.1f}   original {original_mean:.1f}"
+    )
+    print(f"held-out R^2             {r2:.3f}  ({len(held_rows)} sheets)")
+    print(f"held-out mean abs error  {mae:.2f}")
+
     # Does ranking by prediction actually raise the hit rate? That is the
     # only use a predictor this coarse could have: it cannot reject safely
     # (the band is narrower than the error), but it might put the promising
-    # candidates first.
-    target = statistics.fmean(means)
+    # candidates first. The target is the original sheet's mean and the band
+    # is generate_balanced's default tolerance, so "hit" means what the
+    # generator means by it.
+    target = original_mean
     band = 0.04 * target
-    hit = [abs(m - target) <= band for m in means]
+    print(f"acceptance band          +/-{band:.1f} points around {target:.1f}")
+    # Rank the held-out sheets only: the coefficients were fitted on the
+    # other 75%, and ranking those too would flatter the predictor.
+    hit = [abs(m - target) <= band for m in held_means]
     baseline_rate = sum(hit) / len(hit)
 
-    ranked = sorted(range(len(rows)), key=lambda i: abs(predict(rows[i]) - target))
-    for keep in (0.10, 0.25, 0.50):
-        top = ranked[: max(1, int(len(ranked) * keep))]
+    order = sorted(range(len(held_rows)), key=lambda i: abs(predict(held_rows[i]) - target))
+    for keep in (0.25, 0.50):
+        top = order[: max(1, int(len(order) * keep))]
         rate = sum(hit[i] for i in top) / len(top)
         print(
-            f"hit rate, best {keep:.0%} by prediction: {rate:.0%}"
-            f"   (random: {baseline_rate:.0%})"
+            f"hit rate, best {keep:.0%} by prediction: {rate:.0%} of {len(top)}"
+            f"   (random: {baseline_rate:.0%} of {len(hit)})"
         )
 
     print("\nlargest coefficients:")
