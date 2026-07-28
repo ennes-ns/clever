@@ -337,3 +337,35 @@ def test_a_batch_produces_distinct_sheets(sheet):
     assert len({r.sheet.id for r in results}) == 3
     for result in results:
         assert valid_layout(layout_of(result.sheet))
+
+
+# -- score sheet back side -------------------------------------------------
+
+
+def test_score_sheet_lists_every_field(sheet):
+    from clever.scorecard import FIELD_LABEL, render_score_sheet_svg
+
+    svg = render_score_sheet_svg(sheet)
+    assert svg.startswith("<svg") and svg.endswith("</svg>")
+    for colour in COLOURS:
+        assert f">{FIELD_LABEL[colour]}<" in svg
+    assert ">vossen<" in svg
+    assert ">totaal<" in svg
+
+
+def test_score_sheet_reflects_its_own_sheet():
+    """A generated sheet's back side must quote that sheet's ladders."""
+    from clever.scorecard import render_score_sheet_svg
+
+    generated = generate_sheet(variation=1.0, rng=random.Random(31))
+    svg = render_score_sheet_svg(generated)
+    expected = "/".join(str(v) for v in generated.yellow.col_score)
+    assert expected in svg
+
+
+def test_score_sheet_has_a_box_for_every_number(sheet):
+    """Five fields, the two-part fox row, and a total: nine boxes to fill."""
+    from clever.scorecard import render_score_sheet_svg
+
+    svg = render_score_sheet_svg(sheet)
+    assert svg.count('fill="#FFFFFF" stroke="#B4B4B4"') == 9

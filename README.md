@@ -12,7 +12,9 @@ python3 -m clever generate --count 4 --variation 1  # vier bladen voor een spela
 python3 -m clever analyse out/blad-1.json           # meet een bestaand blad
 ```
 
-Output is een JSON-blad plus een printbare SVG in `out/`.
+Output per blad in `out/`: het JSON-model, een printbare SVG, en een
+tweede SVG met het scorevak om op de achterzijde te printen. `--no-back`
+slaat die achterzijde over.
 
 ## De variatieschuif
 
@@ -160,4 +162,5 @@ python3 tools/tune_bot.py --configs 60 --games 200
 ```
 
 `clever/model.py` datamodel · `engine.py` regels · `bot.py` speler ·
-`simulate.py` Monte Carlo · `generate.py` generator · `render.py` SVG
+`simulate.py` Monte Carlo · `generate.py` generator · `render.py` SVG ·
+`scorecard.py` achterzijde
