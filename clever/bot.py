@@ -117,12 +117,23 @@ def _ladder_value(
 
 
 def _yellow_potential(state: GameState) -> float:
+    """Yellow only pays for *complete* columns, so value it per column.
+
+    Judging yellow on how many cells are crossed rewards scattering, and a
+    scattered yellow field scores nothing at all: a bot spreading its
+    crosses evenly finished zero columns in a quarter of its games. Squaring
+    each column's progress makes the fourth cross in a column worth far more
+    than the first in a fresh one, which is how the field actually pays.
+    """
     y = state.sheet.yellow
-    cells = y.cells()
     banked = float(state.yellow_score())
-    crossed = sum(1 for cell in cells if cell in state.yellow_crossed)
-    ceiling = float(sum(y.col_score))
-    total = _ladder_value(banked, ceiling, crossed, len(cells), state.progress)
+    reachable = 0.0
+    for c in range(4):
+        column = [(r, c) for r in range(4)]
+        done = sum(1 for cell in column if cell in state.yellow_crossed)
+        if done < len(column):
+            reachable += y.col_score[c] * (done / len(column)) ** 2
+    total = banked + optimism(state.progress) * reachable
 
     for r in range(4):
         bonus = y.row_bonus[r]
@@ -211,16 +222,33 @@ def evaluate(state: GameState) -> float:
     return total
 
 
-def _greedy_chooser(state: GameState, options: list[Placement]) -> Placement | None:
-    """Spend a free entry on whichever square looks best right now."""
-    best, best_value = None, float("-inf")
-    for option in options:
-        probe = state.copy()
-        probe.apply(option)
-        value = evaluate(probe)
-        if value > best_value:
-            best, best_value = option, value
-    return best
+def _make_chooser(depth: int):
+    """Spend a free entry on the square that looks best.
+
+    A free cross can complete a row and pay out another bonus, so at depth>0
+    the chooser plays that chain out before scoring the option. Chains are
+    rare, so this costs almost nothing on average and stops the bot from
+    walking past the cascades the game is built around.
+    """
+
+    def chooser(state: GameState, options: list[Placement]) -> Placement | None:
+        best, best_value = None, float("-inf")
+        for option in options:
+            probe = state.copy()
+            triggered = probe.apply(option)
+            if triggered and depth > 0:
+                resolve_bonuses(probe, triggered, _make_chooser(depth - 1))
+            value = evaluate(probe)
+            if value > best_value:
+                best, best_value = option, value
+        return best
+
+    return chooser
+
+
+CHAIN_DEPTH = 2  # how far a free entry looks down its own bonus chain
+
+_greedy_chooser = _make_chooser(CHAIN_DEPTH)
 
 
 @dataclass

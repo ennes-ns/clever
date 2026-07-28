@@ -337,3 +337,26 @@ def test_a_batch_produces_distinct_sheets(sheet):
     assert len({r.sheet.id for r in results}) == 3
     for result in results:
         assert valid_layout(layout_of(result.sheet))
+
+
+def test_the_bot_completes_yellow_columns(sheet):
+    """Yellow pays only for full columns, so scattering must be punished."""
+    rng = random.Random(12)
+    empty = 0
+    for _ in range(120):
+        state = bot.play_game(sheet, rng)
+        if state.yellow_score() == 0:
+            empty += 1
+    assert empty / 120 < 0.30
+
+
+def test_a_free_entry_looks_down_its_own_chain(sheet):
+    """A free cross that completes a row should be preferred over one that
+    does not, because completing the row pays another bonus."""
+    state = GameState(sheet=sheet)
+    # leave yellow row 0 one cell short of complete
+    row = [(0, c) for c in range(4) if sheet.yellow.grid[0][c] is not None]
+    for cell in row[:-1]:
+        state.apply(Placement("yellow", cell))
+    chosen = bot._greedy_chooser(state, state.yellow_free_options())
+    assert chosen.detail == row[-1], "should finish the row it can finish"

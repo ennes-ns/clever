@@ -6,7 +6,12 @@ searching them against self-play score on the original sheet is not.
 
     python3 tools/tune_bot.py --configs 60 --games 200
 
-Prints the best weights found. Paste them into clever/bot.py.
+Search and validation use *different* dice. Picking the best of sixty
+configs on one dice sequence reliably picks the config that got luckiest on
+that sequence: an earlier run promoted a config that beat the incumbent by
+seven points on the search seed and lost to it by six on fresh dice. So the
+top few are re-scored on a held-out seed with more games, and the ranking
+printed is that one. A search-seed win that does not survive is not a win.
 """
 
 from __future__ import annotations
@@ -70,43 +75,80 @@ def score_config(args: tuple[dict[str, float], int, int]) -> tuple[float, dict]:
     return statistics.fmean(totals), cfg
 
 
+CURRENT = {
+    "OPTIMISM_EARLY": 0.62,
+    "OPTIMISM_LATE": 0.20,
+    "ANTICIPATION": 0.40,
+    "LOOKAHEAD_DECAY": 0.48,
+    "REROLL_FLOOR": 7.7,
+    "PLUS_ONE_FLOOR": 9.5,
+    "fox": 14.4,
+    "free_entry": 14.1,
+    "token": 2.0,
+    "CONTINUATION": 3.2,
+}
+
+SEARCH_SEED = 99
+HOLDOUT_SEED = 5150
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--configs", type=int, default=60)
     ap.add_argument("--games", type=int, default=200)
+    ap.add_argument("--finalists", type=int, default=5,
+                    help="how many search leaders to re-score on held-out dice")
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
 
     rng = random.Random(args.seed)
     configs = [sample(rng) for _ in range(args.configs)]
-    work = [(cfg, args.games, 99) for cfg in configs]
 
     with ProcessPoolExecutor() as pool:
-        results = list(pool.map(score_config, work))
-
-    results.sort(key=lambda r: -r[0])
-    baseline, _ = score_config(
-        (
-            {
-                "OPTIMISM_EARLY": 0.85,
-                "OPTIMISM_LATE": 0.15,
-                "ANTICIPATION": 1.0,
-                "LOOKAHEAD_DECAY": 0.5,
-                "REROLL_FLOOR": 6.0,
-                "PLUS_ONE_FLOOR": 8.0,
-                "fox": 20.0,
-                "free_entry": 12.0,
-                "token": 6.0,
-                "CONTINUATION": 5.0,
-            },
-            args.games,
-            99,
+        search = list(
+            pool.map(
+                score_config, [(cfg, args.games, SEARCH_SEED) for cfg in configs]
+            )
         )
-    )
-    print(f"current weights: {baseline:.1f}")
-    for mean, cfg in results[:5]:
+    search.sort(key=lambda r: -r[0])
+
+    # Re-score the leaders, plus the incumbent, on dice none of them were
+    # selected against — and with more games, since this is the ranking that
+    # actually decides anything.
+    finalists = [cfg for _, cfg in search[: args.finalists]] + [CURRENT]
+    holdout_games = args.games * 4
+    with ProcessPoolExecutor() as pool:
+        validated = list(
+            pool.map(
+                score_config,
+                [(cfg, holdout_games, HOLDOUT_SEED) for cfg in finalists],
+            )
+        )
+
+    # Configs round-trip through the worker processes, so they come back as
+    # different objects; match them on their values instead of identity.
+    def key(cfg: dict[str, float]) -> tuple:
+        return tuple(sorted((k, round(v, 6)) for k, v in cfg.items()))
+
+    search_scores = {key(cfg): score for score, cfg in search}
+    incumbent = key(CURRENT)
+    validated.sort(key=lambda r: -r[0])
+
+    print(f"search: {args.configs} configs x {args.games} games (seed {SEARCH_SEED})")
+    print(f"held out: {holdout_games} games (seed {HOLDOUT_SEED})\n")
+    print(f"{'held out':>9}  {'search':>7}  weights")
+    for mean, cfg in validated:
+        label = "incumbent" if key(cfg) == incumbent else "         "
+        found = search_scores.get(key(cfg))
+        found_text = f"{found:7.1f}" if found is not None else "      -"
         pretty = "  ".join(f"{k}={v:.2f}" for k, v in cfg.items())
-        print(f"{mean:7.1f}  {pretty}")
+        print(f"{mean:9.1f}  {found_text}  {label} {pretty}")
+
+    best_mean, best_cfg = validated[0]
+    if key(best_cfg) == incumbent:
+        print("\nNo candidate beat the incumbent on held-out dice. Keep as is.")
+    else:
+        print(f"\nBest on held-out dice: {best_mean:.1f}. Paste into clever/bot.py.")
 
 
 if __name__ == "__main__":
