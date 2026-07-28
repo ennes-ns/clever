@@ -5,8 +5,11 @@ feeds back into how a sheet is built or judged — it is the same five fields
 in the same colours with a box to write a number in, printed on the reverse
 so a game night needs one sheet of paper per player instead of two.
 
-The layout is driven by the sheet it belongs to, so a generated sheet's
-back side reminds you of *its* ladders, not the original's.
+Every number quoted here is read off the sheet it belongs to, so a
+generated sheet's back side reminds you of *its* ladders and not the
+original's. Today only the yellow column scores actually differ between
+sheets — the generator reuses one blue and one green ladder — but reading
+them from the sheet means the back side keeps up if that ever changes.
 """
 
 from __future__ import annotations
@@ -17,11 +20,11 @@ from .render import (
     HEIGHT,
     INK,
     MARGIN,
-    PAPER,
     PALETTE,
     WIDTH,
     panel,
     rect,
+    svg_document,
     text,
 )
 
@@ -32,22 +35,32 @@ FIELD_LABEL = {
     "orange": "oranje",
     "purple": "paars",
 }
+assert set(FIELD_LABEL) == set(COLOURS), "every colour field needs a label"
 
-ROW_H = 84
-WRITE_BOX = 110
+ROW_H = 84  # vertical pitch from one row to the next
+PANEL_H = ROW_H - 8  # the drawn height of a row; the rest is the gap below it
+WRITE_BOX = 110  # the box you write the field's score in
+BOX_H = PANEL_H - 24
+FOX_BOX = 66  # the two narrower boxes in the fox row
+SIGN_GAP = 26  # room for the × and = between them
 
 FOX_TINT = "#F6F1EC"
 FOX_INK = "#8A2B27"
 TOTAL_TINT = "#F0F0F0"
 TOTAL_EDGE = "#8A8A8A"
 CAPTION = "#5A5A5A"
+TITLE = "#444444"
+SHEET_NAME = "#8A8A8A"
+FOOTNOTE = "#9A9A9A"
 
 
 def _how_it_scores(sheet: Sheet, colour: str) -> str:
     """One line reminding you what the field pays out."""
     if colour == "yellow":
+        # Spelled out left to right: a generated sheet shuffles these four
+        # numbers, so a bare "10/14/16/20" would read like a 1-4 column ladder.
         scores = "/".join(str(v) for v in sheet.yellow.col_score)
-        return f"volle kolommen: {scores}"
+        return f"volle kolom, van links naar rechts: {scores}"
     if colour == "blue":
         return f"aantal kruisjes, oplopend tot {sheet.blue.score_by_count[-1]}"
     if colour == "green":
@@ -57,28 +70,64 @@ def _how_it_scores(sheet: Sheet, colour: str) -> str:
     return "som van de waarden"
 
 
-def _score_row(sheet: Sheet, colour: str, x: float, y: float, width: float) -> str:
-    _, dark, _tint = PALETTE[colour]
-    out = [panel(x, y, width, ROW_H - 8, colour)]
-    out.append(text(x + 18, y + 26, FIELD_LABEL[colour], 22, dark, "start", "700"))
-    out.append(
-        text(x + 18, y + 50, _how_it_scores(sheet, colour), 13, CAPTION, "start", "500")
+def _write_box(right: float, y: float, width: float = WRITE_BOX) -> str:
+    """A box to write a number in, ending at `right` and centred in its row."""
+    return rect(right - width, y + (PANEL_H - BOX_H) / 2, width, BOX_H, r=8)
+
+
+def _heading(x: float, y: float, title: str, ink: str, caption: str) -> str:
+    """A row's heading and its one-line reminder, centred in the row."""
+    return text(x, y + PANEL_H / 2 - 12, title, 22, ink, "start", "700") + text(
+        x, y + PANEL_H / 2 + 12, caption, 13, CAPTION, "start", "500"
     )
-    box_x = x + width - WRITE_BOX - 16
-    out.append(rect(box_x, y + 12, WRITE_BOX, ROW_H - 32, r=8))
+
+
+def _score_row(sheet: Sheet, colour: str, x: float, y: float, width: float) -> str:
+    dark = PALETTE[colour][1]
+    return (
+        panel(x, y, width, PANEL_H, colour)
+        + _heading(x + 18, y, FIELD_LABEL[colour], dark, _how_it_scores(sheet, colour))
+        + _write_box(x + width - 16, y)
+    )
+
+
+def _fox_row(x: float, y: float, width: float) -> str:
+    """Foxes pay out the weakest field, so they get their own two-part row:
+    how many you caught, times what the weakest field ended on."""
+    out = [
+        rect(x, y, width, PANEL_H, r=12, fill=FOX_TINT, stroke=FOX_RED, sw=3),
+        _heading(
+            x + 18, y, "vossen", FOX_INK, "aantal vossen × je laagst scorende veld"
+        ),
+    ]
+    # Laid out from the right: [count] × [lowest field] = [total].
+    result_right = x + width - 16
+    lowest_right = result_right - WRITE_BOX - SIGN_GAP
+    count_right = lowest_right - FOX_BOX - SIGN_GAP
+    middle = y + PANEL_H / 2
+    out.append(_write_box(count_right, y, FOX_BOX))
+    out.append(text(count_right + SIGN_GAP / 2, middle, "×", 20, INK))
+    out.append(_write_box(lowest_right, y, FOX_BOX))
+    out.append(text(lowest_right + SIGN_GAP / 2, middle, "=", 20, INK))
+    out.append(_write_box(result_right, y))
     return "".join(out)
+
+
+def _total_row(x: float, y: float, width: float) -> str:
+    return (
+        rect(x, y, width, PANEL_H, r=12, fill=TOTAL_TINT, stroke=TOTAL_EDGE, sw=3)
+        + text(x + 18, y + PANEL_H / 2, "totaal", 26, INK, "start", "700")
+        + _write_box(x + width - 16, y)
+    )
 
 
 def render_score_sheet_svg(sheet: Sheet) -> str:
     width = WIDTH - 2 * MARGIN
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
-        f'width="{WIDTH}" height="{HEIGHT}">',
-        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="{PAPER}"/>',
-        text(MARGIN, MARGIN + 12, "Score", 22, "#444", "start", "700"),
+        text(MARGIN, MARGIN + 12, "Score", 22, TITLE, "start", "700"),
         text(
             WIDTH - MARGIN, MARGIN + 14, sheet.name or sheet.id,
-            13, "#8A8A8A", "end", "500",
+            13, SHEET_NAME, "end", "500",
         ),
     ]
 
@@ -87,49 +136,24 @@ def render_score_sheet_svg(sheet: Sheet) -> str:
         parts.append(_score_row(sheet, colour, MARGIN, y, width))
         y += ROW_H
 
-    # Foxes pay out the weakest field, so they need their own two-part row:
-    # how many you caught, and what the weakest field ended on.
     y += 10
-    parts.append(
-        rect(MARGIN, y, width, ROW_H, r=12, fill=FOX_TINT, stroke=FOX_RED, sw=3)
-    )
-    parts.append(text(MARGIN + 18, y + 26, "vossen", 22, FOX_INK, "start", "700"))
-    parts.append(
-        text(
-            MARGIN + 18, y + 50,
-            "aantal vossen × je laagst scorende veld",
-            13, CAPTION, "start", "500",
-        )
-    )
-    small = 66
-    box_h = ROW_H - 32
-    fox_x = MARGIN + width - WRITE_BOX - small * 2 - 62
-    parts.append(rect(fox_x, y + 12, small, box_h, r=8))
-    parts.append(text(fox_x + small + 13, y + 12 + box_h / 2, "×", 20, INK))
-    parts.append(rect(fox_x + small + 26, y + 12, small, box_h, r=8))
-    parts.append(text(fox_x + small * 2 + 39, y + 12 + box_h / 2, "=", 20, INK))
-    parts.append(rect(MARGIN + width - WRITE_BOX - 16, y + 12, WRITE_BOX, box_h, r=8))
+    parts.append(_fox_row(MARGIN, y, width))
 
     y += ROW_H + 26
-    parts.append(
-        rect(MARGIN, y, width, ROW_H, r=12, fill=TOTAL_TINT, stroke=TOTAL_EDGE, sw=3)
-    )
-    parts.append(text(MARGIN + 18, y + ROW_H / 2, "totaal", 26, INK, "start", "700"))
-    parts.append(
-        rect(MARGIN + width - WRITE_BOX - 16, y + 12, WRITE_BOX, ROW_H - 32, r=8)
-    )
+    parts.append(_total_row(MARGIN, y, width))
 
     parts.append(
         text(
             MARGIN, HEIGHT - MARGIN - 6,
             "Print op de achterzijde van het scoreblad.",
-            12, "#9A9A9A", "start", "500",
+            12, FOOTNOTE, "start", "500",
         )
     )
-    parts.append("</svg>")
-    return "".join(parts)
+    return svg_document("".join(parts))
 
 
 def write_score_sheet_svg(sheet: Sheet, path) -> None:
+    # Explicit UTF-8 for the same reason as the front side: the captions carry
+    # a multiplication sign and the sheet's name may carry anything.
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(render_score_sheet_svg(sheet))

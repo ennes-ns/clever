@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 import random
+import xml.etree.ElementTree as ET
 
 import pytest
 
 from clever import bot
+from clever.cli import _write_outputs, format_written
 from clever.engine import GameState, Placement, resolve_bonuses
 from clever.generate import (
     GREEN_SUM_MAX,
@@ -24,7 +27,21 @@ from clever.generate import (
     yellow_column_scores,
 )
 from clever.model import BONUS_TARGET, COLOURS, FOX, original_sheet
-from clever.render import render_svg
+from clever.render import (
+    BOX_EDGE,
+    BOX_FILL,
+    FOX_RED,
+    HEIGHT,
+    WIDTH,
+    render_svg,
+    write_svg,
+)
+from clever.scorecard import (
+    FIELD_LABEL,
+    PANEL_H,
+    render_score_sheet_svg,
+    write_score_sheet_svg,
+)
 from clever.simulate import evaluate_sheet
 
 
@@ -276,8 +293,6 @@ def test_svg_renders_every_bonus_and_closes(sheet):
     assert svg.startswith("<svg") and svg.endswith("</svg>")
     assert svg.count("<rect") > 40
     # every bonus icon on the sheet reaches the drawing
-    from clever.render import FOX_RED
-
     assert svg.count(f'fill="{FOX_RED}"') == sheet.fox_count()
 
 
@@ -344,9 +359,23 @@ def test_a_batch_produces_distinct_sheets(sheet):
 # -- score sheet back side -------------------------------------------------
 
 
-def test_score_sheet_lists_every_field(sheet):
-    from clever.scorecard import FIELD_LABEL, render_score_sheet_svg
+def _rects(svg: str) -> list[tuple[float, float, float, float]]:
+    """Every rectangle in a drawing as (x, y, width, height)."""
+    root = ET.fromstring(svg)
+    out = []
+    for node in root.iter("{http://www.w3.org/2000/svg}rect"):
+        out.append(
+            (
+                float(node.get("x", 0)),
+                float(node.get("y", 0)),
+                float(node.get("width")),
+                float(node.get("height")),
+            )
+        )
+    return out
 
+
+def test_score_sheet_lists_every_field(sheet):
     svg = render_score_sheet_svg(sheet)
     assert svg.startswith("<svg") and svg.endswith("</svg>")
     for colour in COLOURS:
@@ -355,10 +384,13 @@ def test_score_sheet_lists_every_field(sheet):
     assert ">totaal<" in svg
 
 
+def test_every_colour_field_has_a_label():
+    """A new colour must not silently fall out of the back side."""
+    assert set(FIELD_LABEL) == set(COLOURS)
+
+
 def test_score_sheet_reflects_its_own_sheet():
     """A generated sheet's back side must quote that sheet's ladders."""
-    from clever.scorecard import render_score_sheet_svg
-
     generated = generate_sheet(variation=1.0, rng=random.Random(31))
     svg = render_score_sheet_svg(generated)
     expected = "/".join(str(v) for v in generated.yellow.col_score)
@@ -367,18 +399,58 @@ def test_score_sheet_reflects_its_own_sheet():
 
 def test_score_sheet_has_a_box_for_every_number(sheet):
     """Five fields, the two-part fox row, and a total: nine boxes to fill."""
-    from clever.render import BOX_EDGE, BOX_FILL
-    from clever.scorecard import render_score_sheet_svg
-
     svg = render_score_sheet_svg(sheet)
     assert svg.count(f'fill="{BOX_FILL}" stroke="{BOX_EDGE}"') == 9
 
 
+def test_both_sides_are_well_formed_xml_and_the_same_size(sheet):
+    """They are printed back to back, so they must be one page size."""
+    front = ET.fromstring(render_svg(sheet))
+    back = ET.fromstring(render_score_sheet_svg(sheet))
+    for root in (front, back):
+        assert root.get("viewBox") == f"0 0 {WIDTH} {HEIGHT}"
+        assert (root.get("width"), root.get("height")) == (str(WIDTH), str(HEIGHT))
+
+
+def test_a_sheet_name_cannot_break_the_drawing(sheet):
+    """The name and the id land in the output, so they have to be escaped."""
+    nasty = dataclasses.replace(sheet, name='Ganz & Clever <script>"x"</script>')
+    for svg in (render_svg(nasty), render_score_sheet_svg(nasty)):
+        assert "<script>" not in svg
+        assert "Ganz &amp; Clever &lt;script&gt;" in svg
+        ET.fromstring(svg)  # still well formed
+
+
+def test_score_sheet_stays_on_the_page(sheet):
+    """Nothing runs off the paper, for the original or for a generated sheet."""
+    generated = generate_sheet(variation=1.0, rng=random.Random(5))
+    for candidate in (sheet, generated):
+        for x, y, w, h in _rects(render_score_sheet_svg(candidate)):
+            assert 0 <= x and x + w <= WIDTH, (x, w)
+            assert 0 <= y and y + h <= HEIGHT, (y, h)
+
+
+def test_score_sheet_rows_are_evenly_built(sheet):
+    """Every row is one height and its write boxes sit centred inside it.
+
+    The fox and total rows once stood taller than the colour rows while
+    reusing the colour rows' box offset, which left their boxes riding high.
+    """
+    boxes = [r for r in _rects(render_score_sheet_svg(sheet)) if r[3] < PANEL_H]
+    rows = [r for r in _rects(render_score_sheet_svg(sheet)) if r[3] == PANEL_H]
+    assert len(rows) == len(COLOURS) + 2  # five fields, foxes, total
+    assert len(boxes) == 9
+    for row_x, row_y, row_w, _ in rows:
+        inside = [b for b in boxes if row_y <= b[1] and b[1] + b[3] <= row_y + PANEL_H]
+        assert inside, "every row offers somewhere to write"
+        for box_x, box_y, box_w, box_h in inside:
+            above, below = box_y - row_y, (row_y + PANEL_H) - (box_y + box_h)
+            assert above == pytest.approx(below), "box is not centred in its row"
+            assert box_x + box_w <= row_x + row_w
+
+
 def test_svg_files_are_written_as_utf8(sheet, tmp_path):
     """Sheets carry non-ASCII glyphs; the writer must not follow the locale."""
-    from clever.render import write_svg
-    from clever.scorecard import write_score_sheet_svg
-
     front, back = tmp_path / "f.svg", tmp_path / "b.svg"
     write_svg(sheet, front)
     write_score_sheet_svg(sheet, back)
@@ -387,3 +459,29 @@ def test_svg_files_are_written_as_utf8(sheet, tmp_path):
         assert content.startswith("<svg") and content.endswith("</svg>")
     assert "≥" in front.read_text(encoding="utf-8")
     assert "×" in back.read_text(encoding="utf-8")
+
+
+def test_written_paths_are_reported_exactly_once(sheet, tmp_path):
+    """What the CLI prints has to be what it actually put on disk."""
+    written = _write_outputs(sheet, tmp_path)
+    assert [p.name for p in written] == [
+        f"{sheet.id}.json",
+        f"{sheet.id}.svg",
+        f"{sheet.id}-achterzijde.svg",
+    ]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        p.name for p in written
+    )
+    report = format_written(written)
+    for path in written:
+        assert str(path) in report
+    # one label, then one path per line, all hanging under the same column
+    lines = report.splitlines()
+    assert len(lines) == len(written)
+    assert len({len(line) - len(line.lstrip()) for line in lines[1:]}) == 1
+
+
+def test_no_back_skips_the_back_side(sheet, tmp_path):
+    written = _write_outputs(sheet, tmp_path, back=False)
+    assert len(written) == 2
+    assert not list(tmp_path.glob("*achterzijde*"))

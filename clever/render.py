@@ -37,8 +37,9 @@ BOX = 46  # standard entry box
 GAP = 8
 
 
-def _esc(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+def _esc(s: str) -> str:
+    # Not named `text` any more: that is a function in this module now.
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def rect(x, y, w, h, r=6, fill=BOX_FILL, stroke=BOX_EDGE, sw=1.6) -> str:
@@ -123,6 +124,20 @@ def bonus_icon(x: float, y: float, size: float, code: str | None) -> str:
 def panel(x, y, w, h, colour) -> str:
     fill, dark, tint = PALETTE[colour]
     return rect(x, y, w, h, r=12, fill=tint, stroke=fill, sw=3)
+
+
+def svg_document(body: str) -> str:
+    """Wrap drawing instructions in a page.
+
+    Both sides of a sheet go through here, so the front and the back are the
+    same size by construction — they are printed back to back.
+    """
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
+        f'width="{WIDTH}" height="{HEIGHT}">'
+        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="{PAPER}"/>'
+        f"{body}</svg>"
+    )
 
 
 # --------------------------------------------------------------------------
@@ -276,9 +291,6 @@ def _render_row_field(
 
 def render_svg(sheet: Sheet) -> str:
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
-        f'width="{WIDTH}" height="{HEIGHT}">',
-        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#FFFFFF"/>',
         text(MARGIN, MARGIN + 12, sheet.name or sheet.id, 18, "#444", "start", "700"),
     ]
 
@@ -316,8 +328,7 @@ def render_svg(sheet: Sheet) -> str:
             chevrons=True,
         )
     )
-    parts.append("</svg>")
-    return "".join(parts)
+    return svg_document("".join(parts))
 
 
 def write_svg(sheet: Sheet, path) -> None:
