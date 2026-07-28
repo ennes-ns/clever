@@ -60,6 +60,53 @@ BLUE_FOX_MIN_ROW = 1
 
 MAX_MUTATIONS = 80
 
+# How often the bot actually reaches each slot on the original sheet,
+# measured over 1500 games. Bonuses in green box 10 or blue row 2 are
+# almost never collected; bonuses in the first orange boxes almost always
+# are. A layout's worth is therefore not the bonuses it holds but the
+# bonuses you can expect to reach.
+#
+# This matters because reshuffling bonuses freely within the structural
+# rules produces sheets that score about eleven points above the original:
+# the original interleaves cheap tokens with valuable free entries, while a
+# free shuffle happily clusters four free entries in the reachable opening
+# of purple. Holding a layout's reachable value near the original's is what
+# keeps generated sheets in the same league before a single die is rolled.
+REACH = {
+    "green": [0.92, 0.77, 0.66, 0.47, 0.29, 0.25, 0.21, 0.14, 0.07, 0.01, 0.00],
+    "orange": [0.99, 0.98, 0.96, 0.94, 0.78, 0.67, 0.60, 0.45, 0.33, 0.21, 0.11],
+    "purple": [1.00, 0.99, 0.93, 0.84, 0.70, 0.57, 0.31, 0.18, 0.08, 0.01, 0.00],
+}
+YELLOW_ROW_REACH = [0.02, 0.07, 0.16, 0.02]
+YELLOW_DIAG_REACH = 0.10
+BLUE_ROW_REACH = [0.17, 0.01, 0.00]
+BLUE_COL_REACH = [0.06, 0.05, 0.04, 0.00]
+
+# What a bonus is worth if you do reach it. A free entry is an extra die out
+# of nowhere and can start a chain; a token is worth far less.
+SLOT_VALUE = {REROLL: 1.0, PLUS1: 1.0, FOX: 7.0}
+GRANT_VALUE = 5.0
+
+# How far a layout's reachable value may drift from the original's.
+REACH_BAND = 0.6
+
+
+def slot_reach(slot: Slot) -> float:
+    field, kind, index = slot
+    if field in REACH:
+        return REACH[field][index]
+    if field == "yellow":
+        return YELLOW_DIAG_REACH if kind == "diag" else YELLOW_ROW_REACH[index]
+    return BLUE_ROW_REACH[index] if kind == "row" else BLUE_COL_REACH[index]
+
+
+def reachable_value(layout: dict[Slot, str]) -> float:
+    """What a player can expect to actually collect from this layout."""
+    return sum(
+        slot_reach(slot) * SLOT_VALUE.get(bonus, GRANT_VALUE)
+        for slot, bonus in layout.items()
+    )
+
 # Every candidate is played against the same dice sequence as the reference
 # sheet. Common random numbers: the two sheets meet identical luck, so the
 # difference between them is signal rather than sampling noise.
@@ -166,9 +213,20 @@ def _free_boxes(layout: dict[Slot, str], field: str) -> list[int]:
 
 
 def mutate_layout(
-    layout: dict[Slot, str], rng: random.Random, steps: int
+    layout: dict[Slot, str],
+    rng: random.Random,
+    steps: int,
+    reach_target: float | None = None,
+    reach_band: float = REACH_BAND,
 ) -> dict[Slot, str]:
-    """Apply `steps` accepted mutations, each one keeping the layout valid."""
+    """Apply `steps` accepted mutations, each one keeping the layout valid.
+
+    A mutation also has to leave the layout's reachable value near
+    `reach_target`, so the shuffle explores sideways rather than drifting
+    towards whatever arrangement hands out the most.
+    """
+    if reach_target is None:
+        reach_target = reachable_value(layout)
     layout = dict(layout)
     slots = list(layout)
     attempts = 0
@@ -196,10 +254,13 @@ def mutate_layout(
             dst = (src[0], "box", rng.choice(free))
             candidate[dst] = candidate.pop(src)
 
-        if valid_layout(candidate):
-            layout = candidate
-            slots = list(layout)
-            done += 1
+        if not valid_layout(candidate):
+            continue
+        if abs(reachable_value(candidate) - reach_target) > reach_band:
+            continue
+        layout = candidate
+        slots = list(layout)
+        done += 1
 
     return layout
 

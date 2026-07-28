@@ -337,3 +337,29 @@ def test_a_batch_produces_distinct_sheets(sheet):
     assert len({r.sheet.id for r in results}) == 3
     for result in results:
         assert valid_layout(layout_of(result.sheet))
+
+
+# -- reachable value -------------------------------------------------------
+
+
+def test_reachable_value_stays_near_the_original(sheet):
+    """A free shuffle drifts towards generous layouts; this is the brake."""
+    from clever.generate import REACH_BAND, reachable_value
+
+    target = reachable_value(layout_of(sheet))
+    for variation in (0.4, 0.7, 1.0):
+        for seed in range(8):
+            generated = generate_sheet(
+                variation=variation, rng=random.Random(seed), base=sheet
+            )
+            drift = abs(reachable_value(layout_of(generated)) - target)
+            assert drift <= REACH_BAND + 1e-9, f"drifted {drift:.2f}"
+
+
+def test_deep_slots_are_worth_less_than_shallow_ones():
+    """The whole point of the weighting: a bonus you cannot reach is cheap."""
+    from clever.generate import slot_reach
+
+    assert slot_reach(("purple", "box", 2)) > slot_reach(("purple", "box", 9))
+    assert slot_reach(("green", "box", 0)) > slot_reach(("green", "box", 8))
+    assert slot_reach(("blue", "col", 0)) > slot_reach(("blue", "col", 3))
