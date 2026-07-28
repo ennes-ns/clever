@@ -35,7 +35,7 @@ alleen hoe ver je van het origineel af komt.
 ## De ontwerpregels
 
 Uit het originele blad (`data/original-sheet.json`, overgetypt van een foto)
-komen zeven regels die de generator afdwingt:
+komen acht regels die de generator afdwingt:
 
 1. **Geen veld geeft ooit een bonus in zijn eigen kleur.** Geldt op het
    origineel voor alle 31 bonussen, zonder uitzondering.
@@ -54,8 +54,37 @@ komen zeven regels die de generator afdwingt:
 7. De gele kolompunten 10/14/16/20 volgen de volgorde van de kolomsommen.
    Op het origineel: sommen 6/10/11/15 → punten 10/14/16/20.
 
+8. **Bereikbare waarde blijft dicht bij die van het origineel.** Zie hieronder.
+
 Regels 1 t/m 3 zijn hard. 6 en 7 zijn patronen die het origineel consequent
 volgt; de generator houdt ze aan omdat afwijken geen zichtbare winst gaf.
+
+## Bereikbare waarde
+
+De eerste zeven regels zijn niet genoeg. Een indeling die ze allemaal
+respecteert scoorde gemiddeld **elf punten boven het origineel**, ook op
+lage variatie — de generator was systematisch te gul, en dat is precies
+waarom er zoveel kandidaten nodig waren.
+
+De oorzaak zit in *waar* de bonussen staan, niet in welke. Het origineel
+wisselt goedkope fiches af met waardevolle gratis invoeren: paars gaat
+herworp, kruis, +1, kruis, vos, herworp, kruis, kruis, +1. Een vrije shuffle
+mag alle vier de kruisjes vooraan clusteren, waar ze wél bereikbaar zijn.
+Van de vijf velden leverde paars alleen al +4,8 punten op.
+
+Daarom telt niet welke bonussen een blad heeft maar welke je verwacht te
+*halen*. Over 1500 potjes op het origineel gemeten haalt de bot paars vakje 3
+in 93% van de potjes en vakje 9 in 8%; blauw rij 3 vrijwel nooit. Elke
+bonus wordt gewogen met die kans, en een mutatie wordt alleen geaccepteerd
+als de totale bereikbare waarde dicht bij die van het origineel blijft.
+
+Let op: die tabel beschrijft *deze* bot. Verandert de speler, dan beschrijft
+hij een speler die niet meer bestaat en houdt de generator bladen aan een
+maatstaf die stilletjes verschoven is. `tools/measure_reach.py` meet 'm
+opnieuw; draai die na elke wijziging aan `clever/bot.py`.
+
+Effect op vier vaste seeds, variatie 0,8: van 159 seconden met 3 van de 4
+mislukt naar 79 seconden met 4 van de 4 geaccepteerd.
 
 ## Groene drempels en rondetrack
 
@@ -85,9 +114,11 @@ scheiden. Potjes draaien parallel over alle cores in blokken van vaste
 grootte, dus een uitkomst hangt alleen af van (blad, aantal potjes, seed) en
 nooit van hoeveel cores er toevallig beschikbaar waren.
 
-Kandidaat en origineel krijgen **dezelfde dobbelreeks** (zelfde seed). Beide
-bladen ontmoeten identieke pech, dus het verschil tussen de twee is signaal
-in plaats van ruis.
+Kandidaat en origineel krijgen dezelfde seed, en elk potje wordt apart
+geseed zodat "potje 17" op beide bladen met dezelfde worp begint. Dat scheelt
+ongeveer 9% op de standaardfout van het verschil — niet meer, want zodra de
+bot op twee bladen een andere keuze maakt lopen de dobbelstromen uit de pas
+en zijn de potjes feitelijk onafhankelijk. Nagemeten, niet aangenomen.
 
 Een kandidaat moet twee horden nemen:
 
@@ -170,11 +201,33 @@ dienblad.
 - De drie lege vakjes linksboven op het originele blad zijn niet gelabeld;
   ze zijn niet in het model opgenomen omdat ze geen spelinvloed hebben.
 
+## Wat niet werkte
+
+Drie pogingen om het zoeken te versnellen, alle drie nagemeten en verworpen.
+Ze staan hier omdat een gemeten nul meer waard is dan een aanname.
+
+- **Vroegtijdig stoppen per kandidaat.** Zodra vaststaat dat een kandidaat
+  buiten de band valt, stoppen met simuleren. Bespaart werk maar geen tijd:
+  potjes draaien al parallel over alle cores, en sequentieel stoppen
+  serialiseert ze juist. Netto trager.
+- **Kandidaten in batches trechteren**, korte eerste ronde en volle sample
+  alleen voor overlevers. Netto gelijk: te weinig kandidaten sneuvelen in de
+  korte ronde om de extra ronde terug te verdienen.
+- **Een structurele voorspeller** die de score schat zonder te simuleren
+  (`tools/fit_predictor.py`). Haalt R² 0,59, maar de restfout van 4,5 punt is
+  groter dan de acceptatieband van 4,0. Rangschikken op de voorspelling gaf
+  36% treffers tegen 36% willekeurig — precies niets.
+
+De echte versnelling kwam van geen van drieën, maar van de constatering dat
+de generator systematisch te gulle bladen maakte.
+
 ## Ontwikkelen
 
 ```
 python3 -m pytest tests/ -q
 python3 tools/tune_bot.py --configs 60 --games 200
+python3 tools/fit_predictor.py --sheets 200 --games 400
+python3 tools/measure_reach.py --games 1500   # na elke wijziging aan bot.py
 ```
 
 `clever/model.py` datamodel · `engine.py` regels · `bot.py` speler ·

@@ -60,9 +60,129 @@ BLUE_FOX_MIN_ROW = 1
 
 MAX_MUTATIONS = 80
 
-# Every candidate is played against the same dice sequence as the reference
-# sheet. Common random numbers: the two sheets meet identical luck, so the
-# difference between them is signal rather than sampling noise.
+# --------------------------------------------------------------------------
+# reachable value: what a layout is worth before a die is rolled
+# --------------------------------------------------------------------------
+#
+# The rules above pin down *which* bonuses a sheet carries but not *where*,
+# and that turned out not to be enough. A layout satisfying every one of them
+# scored about eleven points above the original, even at low variation. The
+# original interleaves cheap tokens with valuable free entries — purple reads
+# reroll, cross, +1, cross, fox, reroll, cross, cross, +1 — while a free
+# shuffle happily clusters all four crosses in the reachable opening of
+# purple, where they all get collected. Purple alone was worth +4.8 of the
+# eleven. So a layout is judged on the bonuses a player expects to *reach*,
+# not on the bonuses it holds.
+
+# How often the bot gets to each slot, measured over 1500 games on the
+# original sheet by tools/measure_reach.py. Green box 11 and blue row 3 are
+# almost never collected; the first orange boxes almost always are.
+#
+# These numbers describe *this* bot: change how it plays and they need
+# re-measuring, or the generator will be holding layouts to a standard that
+# no longer applies. They are deliberately held fixed while a candidate is
+# judged — the table is a yardstick, not a prediction of how far the bot will
+# actually get on the candidate.
+REACH = {
+    "green": [0.92, 0.77, 0.66, 0.47, 0.29, 0.25, 0.21, 0.14, 0.07, 0.01, 0.00],
+    "orange": [0.99, 0.98, 0.96, 0.94, 0.78, 0.67, 0.60, 0.45, 0.33, 0.21, 0.11],
+    "purple": [1.00, 0.99, 0.93, 0.84, 0.70, 0.57, 0.31, 0.18, 0.08, 0.01, 0.00],
+}
+YELLOW_ROW_REACH = [0.02, 0.07, 0.16, 0.02]
+YELLOW_DIAG_REACH = 0.10
+BLUE_ROW_REACH = [0.17, 0.01, 0.00]
+BLUE_COL_REACH = [0.06, 0.05, 0.04, 0.00]
+
+# What a bonus is worth if you do reach it. A free entry is an extra die out
+# of nowhere and can start a chain; a token is worth far less.
+#
+# Not the same table as bot.BONUS_VALUE, and not a duplicate of it either.
+# That one is the player's in-game appetite: how strongly a bonus should pull
+# the bot into a move right now, fitted by search against self-play score
+# (tools/tune_bot.py), and rewritten in place every time that search runs.
+# This one is the designer's yardstick for comparing two printed sheets, and
+# it has to stay put when the bot is retuned — otherwise every tuning run
+# silently moves the standard that generated sheets are held to. The two
+# agree closely on ranking (r = 0.99 over 400 shuffled layouts; rescaled so a
+# token is 1.0 the bot reads fox 7.2, grant 7.1 against fox 7.0, grant 5.0
+# here), so the exact numbers are not load-bearing — only the ordering is.
+SLOT_VALUE = {REROLL: 1.0, PLUS1: 1.0, FOX: 7.0}
+GRANT_VALUE = 5.0
+
+# How far a layout's reachable value may drift from the original's, on a
+# scale where the original sheet is worth 27.7 and a single legal bonus swap
+# moves it by a median 0.16 (up to 3.8). Measured over 40 sheets per setting
+# at variation 0.4/0.8/1.0, with 0.6 kept as the middle of three:
+#
+#   band   mean bias vs original   slots changed of 31   distinct of 40
+#   0.3           +4.4                     23.7               40
+#   0.6           +4.7                     24.9               40
+#   1.2           +5.4                     26.1               40
+#   none         +10.9                     28.1               40
+#
+# The band is what removes most of the eleven-point excess; where exactly it
+# sits inside 0.3-1.2 costs about a point of bias per notch and buys a little
+# more of the sheet being moved. It never runs out of room: variety is
+# unaffected, no two of forty sheets came out alike at any setting, and the
+# mutation budget is never exhausted (slots changed still rise 18/25/29 of 31
+# at 16/40/80 steps). Tighten it if generated sheets read as too generous;
+# loosen it if they start looking like the original with the labels swapped.
+REACH_BAND = 0.6
+
+
+def _reach_curve(field: str, kind: str) -> list[float] | None:
+    """The measured curve for a kind of slot, or None if there isn't one."""
+    if kind == "box":
+        return REACH.get(field)
+    if field == "yellow":
+        return [YELLOW_DIAG_REACH] if kind == "diag" else YELLOW_ROW_REACH
+    if field == "blue":
+        return BLUE_ROW_REACH if kind == "row" else BLUE_COL_REACH
+    return None
+
+
+def slot_reach(slot: Slot) -> float:
+    """How often the bot reaches this slot on the original sheet.
+
+    The tables were measured on the original geometry: eleven boxes per row
+    field, four yellow rows, three blue rows, four blue columns. A sheet
+    shaped differently has no measured answer here, and inventing one would
+    silently shift the yardstick every candidate is balanced against, so say
+    so loudly instead.
+    """
+    field, kind, index = slot
+    curve = _reach_curve(field, kind)
+    if curve is None:
+        raise ValueError(f"no measured reachability for slot {slot!r}")
+    if not 0 <= index < len(curve):
+        raise ValueError(
+            f"slot {slot!r} lies outside the measured geometry: "
+            f"{field} {kind} has {len(curve)} measured position(s). "
+            f"Re-measure with tools/measure_reach.py for this sheet's shape."
+        )
+    return curve[index]
+
+
+def reachable_value(layout: dict[Slot, str]) -> float:
+    """What a player can expect to actually collect from this layout.
+
+    Raises ValueError for a layout that does not fit the geometry the
+    reachability tables were measured on; see `slot_reach`.
+    """
+    return sum(
+        slot_reach(slot) * SLOT_VALUE.get(bonus, GRANT_VALUE)
+        for slot, bonus in layout.items()
+    )
+
+
+# Candidate and reference are played on the same seed, which makes a run
+# reproducible. It does not make the comparison noise-free: measured, sharing
+# the seed removes almost none of the variance of the difference, because the
+# moment the bot makes a different choice on two sheets their dice streams
+# desynchronise and every later game is effectively independent. Seeding per
+# game rather than per chunk keeps the desynchronisation from spreading, and
+# that is worth about 9% off the standard error of the difference — the whole
+# of what common random numbers buys here.
 SCREEN_SEED = 12345
 FINAL_SEED = 7
 
@@ -166,9 +286,20 @@ def _free_boxes(layout: dict[Slot, str], field: str) -> list[int]:
 
 
 def mutate_layout(
-    layout: dict[Slot, str], rng: random.Random, steps: int
+    layout: dict[Slot, str],
+    rng: random.Random,
+    steps: int,
+    reach_target: float | None = None,
+    reach_band: float = REACH_BAND,
 ) -> dict[Slot, str]:
-    """Apply `steps` accepted mutations, each one keeping the layout valid."""
+    """Apply `steps` accepted mutations, each one keeping the layout valid.
+
+    A mutation also has to leave the layout's reachable value near
+    `reach_target`, so the shuffle explores sideways rather than drifting
+    towards whatever arrangement hands out the most.
+    """
+    if reach_target is None:
+        reach_target = reachable_value(layout)
     layout = dict(layout)
     slots = list(layout)
     attempts = 0
@@ -196,10 +327,13 @@ def mutate_layout(
             dst = (src[0], "box", rng.choice(free))
             candidate[dst] = candidate.pop(src)
 
-        if valid_layout(candidate):
-            layout = candidate
-            slots = list(layout)
-            done += 1
+        if not valid_layout(candidate):
+            continue
+        if abs(reachable_value(candidate) - reach_target) > reach_band:
+            continue
+        layout = candidate
+        slots = list(layout)
+        done += 1
 
     return layout
 

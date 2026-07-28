@@ -552,3 +552,68 @@ def test_chooser_is_built_once_per_depth():
     allocate a closure per candidate square."""
     assert bot._make_chooser(2) is bot._make_chooser(2)
     assert bot._make_chooser(1) is not bot._make_chooser(2)
+
+# -- reachable value -------------------------------------------------------
+
+
+def test_reachable_value_stays_near_the_original(sheet):
+    """A free shuffle drifts towards generous layouts; this is the brake."""
+    from clever.generate import REACH_BAND, reachable_value
+
+    target = reachable_value(layout_of(sheet))
+    for variation in (0.4, 0.7, 1.0):
+        for seed in range(8):
+            generated = generate_sheet(
+                variation=variation, rng=random.Random(seed), base=sheet
+            )
+            drift = abs(reachable_value(layout_of(generated)) - target)
+            assert drift <= REACH_BAND + 1e-9, f"drifted {drift:.2f}"
+
+
+def test_deep_slots_are_worth_less_than_shallow_ones():
+    """The whole point of the weighting: a bonus you cannot reach is cheap."""
+    from clever.generate import slot_reach
+
+    assert slot_reach(("purple", "box", 2)) > slot_reach(("purple", "box", 9))
+    assert slot_reach(("green", "box", 0)) > slot_reach(("green", "box", 8))
+    assert slot_reach(("blue", "col", 0)) > slot_reach(("blue", "col", 3))
+
+
+def test_reach_curves_are_monotone_probabilities():
+    """Reaching box i+1 implies reaching box i, so a curve cannot rise."""
+    from clever.generate import (
+        BLUE_COL_REACH,
+        BLUE_ROW_REACH,
+        REACH,
+        YELLOW_DIAG_REACH,
+        YELLOW_ROW_REACH,
+    )
+
+    for field, curve in REACH.items():
+        assert all(0.0 <= p <= 1.0 for p in curve), field
+        assert curve == sorted(curve, reverse=True), f"{field} reach rises"
+    for curve in (YELLOW_ROW_REACH, BLUE_ROW_REACH, BLUE_COL_REACH):
+        assert all(0.0 <= p <= 1.0 for p in curve)
+    assert 0.0 <= YELLOW_DIAG_REACH <= 1.0
+
+
+def test_measure_reach_matches_the_table_it_feeds(sheet):
+    """The table is a property of the bot; keep the tool that regenerates it
+    structurally in step with the constants it is pasted into."""
+    import sys
+
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent))
+    from clever.generate import (
+        BLUE_COL_REACH,
+        BLUE_ROW_REACH,
+        REACH,
+        YELLOW_ROW_REACH,
+    )
+    from tools.measure_reach import measure
+
+    table = measure(games=40, seed=1)
+    for field in ("green", "orange", "purple"):
+        assert len(table[field]) == len(REACH[field])
+    assert len(table["yellow_row"]) == len(YELLOW_ROW_REACH)
+    assert len(table["blue_row"]) == len(BLUE_ROW_REACH)
+    assert len(table["blue_col"]) == len(BLUE_COL_REACH)
