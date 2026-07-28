@@ -104,7 +104,7 @@ origineel.
 
 Een heuristische speler, geen optimale. Dat hoeft ook niet — dezelfde
 speler speelt elk blad, dus een blad dat hoger scoort deelt echt meer uit.
-Wat de bot niet mag hebben is een blinde vlek, en daar zaten er drie in:
+Wat de bot niet mag hebben is een blinde vlek, en daar zaten er vijf in:
 
 - **Convexe ladders.** Het eerste kruisje in blauw is 1 punt waard, het
   elfde 10. Een bot die alleen naar direct gescoorde punten kijkt begint
@@ -118,11 +118,27 @@ Wat de bot niet mag hebben is een blinde vlek, en daar zaten er drie in:
   wordt nu ook beoordeeld op wat hij laat liggen.
 - **De bonusketting.** Gratis kruisjes zijn de motor van het spel, dus ze
   zijn hoger gewaardeerd dan hun directe puntwaarde.
+- **Geel spreiden.** Geel betaalt alleen voor *volle kolommen*, maar werd
+  gewaardeerd op het aantal kruisjes. Netjes spreiden leverde in een kwart
+  van de potjes nul gele punten op. De kolomvoortgang wordt nu gekwadrateerd,
+  zodat het vierde kruisje in een kolom veel zwaarder weegt dan het eerste
+  in een verse.
+- **De keten niet uitspelen.** Bij het besteden van een gratis kruisje keek
+  de bot alleen naar de directe waarde, niet naar de bonus die het oplevert
+  als het een rij afmaakt. Hij liep dus langs precies de cascades waar het
+  spel om draait.
 
-De gewichten zijn niet gegokt maar gezocht (`tools/tune_bot.py`, random
-search tegen self-play score op het originele blad).
+Die twee laatste samen brachten het gemiddelde van 89 naar 100.
 
-**De absolute score is bot-relatief.** De bot haalt gemiddeld ~89 punten op
+De gewichten zijn gezocht in plaats van gegokt (`tools/tune_bot.py`), met
+zoeken en valideren op verschillende dobbelreeksen. Dat onderscheid is niet
+academisch: de beste van zestig configs kiezen op één reeks kiest
+betrouwbaar de config die op die reeks het meeste geluk had. Een eerdere
+run promoveerde een config die zeven punten won op de zoekreeks en er zes
+verloor op verse dobbelstenen. De laatste zoekronde vond niets dat de
+zittende gewichten op held-out dobbelstenen verslaat, dus die staan er nog.
+
+**De absolute score is bot-relatief.** De bot haalt gemiddeld ~100 punten op
 het origineel; een goede menselijke speler haalt aanzienlijk meer, vooral
 doordat die de bonusketting veel verder doorzet en meer vossen ophaalt.
 Gebruik het getal om bladen met elkaar te vergelijken, niet als voorspelling

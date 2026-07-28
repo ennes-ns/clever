@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import dataclasses
+import pathlib
 import random
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -485,3 +488,67 @@ def test_no_back_skips_the_back_side(sheet, tmp_path):
     written = _write_outputs(sheet, tmp_path, back=False)
     assert len(written) == 2
     assert not list(tmp_path.glob("*achterzijde*"))
+
+def test_the_bot_completes_yellow_columns(sheet):
+    """Yellow pays only for full columns, so scattering must be punished.
+
+    The threshold has to sit below what the scattering bot managed or the
+    test guards nothing: valuing yellow per crossed cell leaves 25-27% of
+    games on zero yellow, valuing it per column leaves 17-19%.
+    """
+    games = 400
+    rng = random.Random(12)
+    empty = 0
+    for _ in range(games):
+        state = bot.play_game(sheet, rng)
+        if state.yellow_score() == 0:
+            empty += 1
+    assert empty / games < 0.22
+
+
+def test_a_free_entry_looks_down_its_own_chain(sheet):
+    """A free cross that completes a row should be preferred over one that
+    does not, because completing the row pays another bonus."""
+    state = GameState(sheet=sheet)
+    # leave yellow row 0 one cell short of complete
+    row = [(0, c) for c in range(4) if sheet.yellow.grid[0][c] is not None]
+    for cell in row[:-1]:
+        state.apply(Placement("yellow", cell))
+    chosen = bot._greedy_chooser(state, state.yellow_free_options())
+    assert chosen.detail == row[-1], "should finish the row it can finish"
+
+
+def test_the_tuner_compares_against_the_shipping_weights():
+    """A hardcoded copy would go stale and silently claim improvements."""
+    from tools.tune_bot import CURRENT
+
+    assert CURRENT["CONTINUATION"] == bot.CONTINUATION
+    assert CURRENT["OPTIMISM_EARLY"] == bot.OPTIMISM_EARLY
+    assert CURRENT["OPTIMISM_LATE"] == bot.OPTIMISM_LATE
+    assert CURRENT["ANTICIPATION"] == bot.ANTICIPATION
+    assert CURRENT["LOOKAHEAD_DECAY"] == bot.LOOKAHEAD_DECAY
+    assert CURRENT["REROLL_FLOOR"] == bot.REROLL_FLOOR
+    assert CURRENT["PLUS_ONE_FLOOR"] == bot.PLUS_ONE_FLOOR
+    assert CURRENT["fox"] == bot.BONUS_VALUE[FOX]
+    assert CURRENT["free_entry"] == bot.BONUS_VALUE["yellowX"]
+    assert CURRENT["token"] == bot.BONUS_VALUE["reroll"]
+
+
+def test_the_tuner_runs_the_way_its_docstring_says_it_does():
+    """`python3 tools/tune_bot.py` puts tools/ on sys.path, not the repo
+    root, so the tool has to bootstrap its own import of clever."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    done = subprocess.run(
+        [sys.executable, "tools/tune_bot.py", "--configs", "2", "--games", "8",
+         "--finalists", "1"],
+        cwd=root, capture_output=True, text=True, timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "held out" in done.stdout
+
+
+def test_chooser_is_built_once_per_depth():
+    """The chain is walked inside the option loop; rebuilding it there would
+    allocate a closure per candidate square."""
+    assert bot._make_chooser(2) is bot._make_chooser(2)
+    assert bot._make_chooser(1) is not bot._make_chooser(2)
