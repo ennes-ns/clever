@@ -130,6 +130,10 @@ class Sheet:
     orange: OrangeField
     purple: PurpleField
     round_bonus: list[object] = field(default_factory=list)
+    # Per round, the largest player count that still plays it: None means
+    # always. Rounds thin out as the table grows so that every player count
+    # lands on roughly the same number of entries.
+    round_max_players: list[int | None] = field(default_factory=list)
     rounds: int = 6
     note: str = ""
 
@@ -187,7 +191,11 @@ class Sheet:
             "id": self.id,
             "name": self.name,
             "note": self.note,
-            "rounds": {"count": self.rounds, "endOfRoundBonus": self.round_bonus},
+            "rounds": {
+                "count": self.rounds,
+                "endOfRoundBonus": self.round_bonus,
+                "maxPlayers": self.round_max_players,
+            },
             "yellow": {
                 "grid": [
                     ["X" if v is None else v for v in row] for row in self.yellow.grid
@@ -239,6 +247,7 @@ def load_sheet(path: str | Path) -> Sheet:
         note=data.get("note", ""),
         rounds=data.get("rounds", {}).get("count", 6),
         round_bonus=data.get("rounds", {}).get("endOfRoundBonus", []),
+        round_max_players=data.get("rounds", {}).get("maxPlayers", []),
         yellow=YellowField(
             grid=_yellow_grid(y["grid"]),
             row_bonus=y["rowBonus"],
@@ -265,3 +274,21 @@ ORIGINAL_PATH = Path(__file__).resolve().parent.parent / "data" / "original-shee
 
 def original_sheet() -> Sheet:
     return load_sheet(ORIGINAL_PATH)
+
+
+def rounds_for(sheet: Sheet, players: int) -> int:
+    """How many rounds this many players actually play.
+
+    Read off the sheet rather than hardcoded, so the engine and the printed
+    round track can never disagree about it.
+    """
+    return sum(
+        1
+        for i in range(sheet.rounds)
+        for cap in [
+            sheet.round_max_players[i]
+            if i < len(sheet.round_max_players)
+            else None
+        ]
+        if cap is None or players <= cap
+    )

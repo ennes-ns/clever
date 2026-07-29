@@ -498,6 +498,7 @@ def sheet_from_layout(
         round_bonus=copy.deepcopy(
             base.round_bonus if round_bonus is None else round_bonus
         ),
+        round_max_players=list(base.round_max_players),
         rounds=base.rounds,
         note="Gegenereerd blad.",
     )

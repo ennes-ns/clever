@@ -13,11 +13,8 @@
       null,
       null
     ],
-    "playerCountGate": {
-      "5": "alleen bij minder spelers (icoon: groep)",
-      "6": "alleen bij minder spelers (icoon: 1 | groep)"
-    },
-    "comment": "Ronde 5 en 6 worden alleen gespeeld afhankelijk van het spelersaantal; exacte drempel niet leesbaar op de foto."
+    "maxPlayers": [null, null, null, null, 3, 2],
+    "comment": "maxPlayers: het hoogste spelersaantal waarbij die ronde nog gespeeld wordt. Ronde 5 alleen bij 3 spelers of minder, ronde 6 alleen bij 1 of 2. Daardoor komt elk spelersaantal op ongeveer 24 basisinvoeren uit."
   },
 
   "trackers": {

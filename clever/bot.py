@@ -38,6 +38,7 @@ from .model import (
     PURPLE_6,
     REROLL,
     Sheet,
+    rounds_for,
 )
 
 # Static worth of each bonus icon, in points. A free entry is worth more
@@ -419,18 +420,9 @@ def take_from_platter(state: GameState, platter: dict[str, int]) -> None:
         _commit(state, move)
 
 
-def rounds_for(players: int) -> int:
-    """Fewer players, more rounds — as printed on the round track."""
-    if players >= 4:
-        return 4
-    if players == 3:
-        return 5
-    return 6
-
-
 def play_game(sheet: Sheet, rng: random.Random, players: int = 4) -> GameState:
     state = GameState(sheet=sheet)
-    total_rounds = min(rounds_for(players), sheet.rounds)
+    total_rounds = min(rounds_for(sheet, players), sheet.rounds)
 
     for round_index in range(total_rounds):
         state.progress = round_index / max(1, total_rounds - 1)

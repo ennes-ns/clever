@@ -187,9 +187,15 @@ van je eigen score.
 
 Vier spelers, vier rondes. Per ronde drie eigen picks plus één steen van het
 zilveren dienblad per medespeler — 24 basisinvoeren, plus alles wat de
-bonusketting oplevert. Het spel is zo ontworpen dat elk spelersaantal op
-ongeveer dat aantal uitkomt (2 spelers: 6 rondes × 4 stenen; 4 spelers:
-4 rondes × 6 stenen), dus het model geldt breder dan alleen vier spelers.
+bonusketting oplevert.
+
+Het aantal rondes staat op het blad zelf: ronde 5 wordt alleen gespeeld bij
+drie spelers of minder, ronde 6 alleen bij één of twee. Daardoor komt elk
+spelersaantal op ongeveer diezelfde 24 invoeren uit (2 spelers: 6 rondes ×
+4 stenen; 4 spelers: 4 rondes × 6 stenen), en geldt het model breder dan
+alleen vier spelers. De engine leest die drempel uit het blad in plaats van
+'m hard te coderen, zodat de gedrukte rondetrack en het spelmodel niet uit
+elkaar kunnen lopen.
 Tegenstanders spelen met een simpele willekeurige policy; het enige wat we
 van ze nodig hebben is een realistische verdeling van restjes op het
 dienblad.
@@ -203,9 +209,6 @@ dienblad.
 
 ## Bekende onzekerheden
 
-- Op de foto van het originele blad zijn de iconen bij ronde 5 en 6 wel
-  zichtbaar (spelersaantal-gated) maar niet eenduidig te lezen. In het model
-  staan die rondes zonder bonus.
 - De drie lege vakjes linksboven op het originele blad zijn niet gelabeld;
   ze zijn niet in het model opgenomen omdat ze geen spelinvloed hebben.
 

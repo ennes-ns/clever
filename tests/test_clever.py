@@ -661,3 +661,47 @@ def test_measure_reach_matches_the_table_it_feeds(sheet):
     assert len(table["yellow_row"]) == len(YELLOW_ROW_REACH)
     assert len(table["blue_row"]) == len(BLUE_ROW_REACH)
     assert len(table["blue_col"]) == len(BLUE_COL_REACH)
+
+
+# -- player-count gate -----------------------------------------------------
+
+
+def test_the_round_track_thins_out_as_the_table_grows(sheet):
+    """Round 5 is for three players or fewer, round 6 for one or two. That is
+    what keeps every player count on roughly the same number of entries."""
+    from clever.model import rounds_for
+
+    assert sheet.round_max_players == [None, None, None, None, 3, 2]
+    assert [rounds_for(sheet, p) for p in (1, 2, 3, 4, 5)] == [6, 6, 5, 4, 4]
+
+
+def test_the_bot_plays_exactly_the_rounds_the_sheet_prints(sheet):
+    """The engine reads the gate off the sheet, so the two cannot drift."""
+    from clever.model import rounds_for
+
+    for players in (2, 3, 4):
+        seen = []
+        original = bot.play_active_turn
+
+        def spy(state, rng, _seen=seen):
+            _seen.append(1)
+            original(state, rng)
+
+        bot.play_active_turn = spy
+        try:
+            bot.play_game(sheet, random.Random(2), players=players)
+        finally:
+            bot.play_active_turn = original
+        assert len(seen) == rounds_for(sheet, players)
+
+
+def test_a_generated_sheet_keeps_the_gate(sheet):
+    generated = generate_sheet(variation=1.0, rng=random.Random(4), base=sheet)
+    assert generated.round_max_players == sheet.round_max_players
+
+
+def test_the_sheet_says_which_rounds_a_big_table_skips(sheet):
+    """A printed sheet has to be playable without the rulebook beside it."""
+    svg = render_svg(sheet)
+    assert ">1-3 sp.<" in svg
+    assert ">1-2 sp.<" in svg

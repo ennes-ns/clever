@@ -172,6 +172,19 @@ def _render_tracks(sheet: Sheet, x: float, y: float, width: float) -> tuple[str,
         for j, code in enumerate(codes):
             out.append(bonus_icon(bx + j * 24, top + size - 12, 24, code))
 
+        # A round the biggest table skips needs saying so on the paper, or a
+        # printed sheet is unplayable without the rulebook next to it.
+        cap = (
+            sheet.round_max_players[i]
+            if i < len(sheet.round_max_players)
+            else None
+        )
+        if cap is not None:
+            label = f"1-{cap} sp." if cap > 1 else "solo"
+            out.append(
+                text(bx + size / 2, top - 12, label, 11, "#8A8A8A", weight="600")
+            )
+
     # spent-token tracks
     track_y = top + size + 30
     for label, code in (("herworp", REROLL), ("+1", PLUS1)):
